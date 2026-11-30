@@ -6,6 +6,18 @@ import { FetchClient } from 'src/FetchClient';
 import { oauthClient, makeTestToken } from '../../helpers/makeTestResource';
 
 
+/**
+ * An ID token carrying an `acr` claim. `mockIDToken` is a fixed JWT with no `acr`, and
+ * `selectCredential` reads the claim out of stored metadata, so the claim has to be in the token
+ * itself rather than stubbed onto the metadata.
+ */
+const idTokenWithAcr = (acr: string) => [
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImltanVzdGtpZGRpbmcifQ',
+  Buffer.from(JSON.stringify({ sub: '1234567890', name: 'John Doe', iat: 1516239022, acr })).toString('base64url'),
+  'fakekeysignature'
+].join('.');
+
+
 describe('AuthorizationCodeFlowOrchestrator', () => {
   let flow;
   
@@ -102,6 +114,40 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
       const orch = new AuthorizationCodeFlowOrchestrator(flow, { avoidPrompting: true });
       expect(await orch.getToken({ scopes: desiredScopes })).toEqual(c1.token);
       expect(AuthorizationCodeFlow.PerformSilently).not.toHaveBeenCalled();
+    });
+
+    it('should request a new token when the stored token does not satisfy the requested acrValues', async () => {
+      await Credential.store(makeTestToken('one_factor', { idToken: idTokenWithAcr('urn:okta:loa:1fa:pwd') }));
+      const t1 = makeTestToken('prompt_result', { idToken: idTokenWithAcr('urn:okta:loa:2fa:any') });
+      jest.spyOn(AuthorizationCodeFlow, 'PerformSilently').mockResolvedValue({ token: t1, context: {} });
+
+      // scopes match, but the stored token was issued at a weaker authentication context
+      const orch = new AuthorizationCodeFlowOrchestrator(flow, { avoidPrompting: true });
+      expect(await orch.getToken({ acrValues: 'urn:okta:loa:2fa:any' })).toEqual(t1);
+      expect(AuthorizationCodeFlow.PerformSilently).toHaveBeenCalled();
+    });
+
+    it('should return the stored token when its acr claim is one of the requested acrValues', async () => {
+      const c1 = await Credential.store(makeTestToken('two_factor', { idToken: idTokenWithAcr('urn:okta:loa:2fa:any') }));
+      jest.spyOn(AuthorizationCodeFlow, 'PerformSilently').mockResolvedValue({ token: makeTestToken('unused'), context: {} });
+
+      // `acrValues` lists *acceptable* values, so a token matching any one of them satisfies the
+      // request - comparing for equality would force a needless re-prompt here
+      const orch = new AuthorizationCodeFlowOrchestrator(flow, { avoidPrompting: true });
+      const acrValues = ['urn:okta:loa:1fa:pwd', 'urn:okta:loa:2fa:any'];
+      expect(await orch.getToken({ acrValues })).toEqual(c1.token);
+      expect(AuthorizationCodeFlow.PerformSilently).not.toHaveBeenCalled();
+    });
+
+    it('should request a new token when acrValues are requested and the stored token has no acr claim', async () => {
+      await Credential.store(makeTestToken('no_acr'));
+      const t1 = makeTestToken('prompt_result', { idToken: idTokenWithAcr('urn:okta:loa:2fa:any') });
+      jest.spyOn(AuthorizationCodeFlow, 'PerformSilently').mockResolvedValue({ token: t1, context: {} });
+
+      // a token with no `acr` cannot prove an authentication context, so it cannot satisfy one
+      const orch = new AuthorizationCodeFlowOrchestrator(flow, { avoidPrompting: true });
+      expect(await orch.getToken({ acrValues: 'urn:okta:loa:2fa:any' })).toEqual(t1);
+      expect(AuthorizationCodeFlow.PerformSilently).toHaveBeenCalled();
     });
 
     it('will remove expired tokens from storage if refreshing fails', async () => {
@@ -225,6 +271,31 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
         const orch = new AuthorizationCodeFlowOrchestrator(flow, { emitBeforeRedirect: false });
         await expect(orch.getToken({ originalUri: '/a', stateData })).rejects.toThrow(redirectError);
         expect(stateData).toEqual({ foo: 1 });
+      });
+
+      // `acrValues` and `maxAge` reach the authorize request through the flow's context - which is
+      // what makes a step-up actually happen, rather than re-requesting the same assurance level.
+      it('forwards `acrValues` to the flow context', async () => {
+        const orch = new AuthorizationCodeFlowOrchestrator(flow, { emitBeforeRedirect: false });
+        await expect(orch.getToken({ acrValues: 'urn:okta:loa:2fa:any' })).rejects.toThrow(redirectError);
+        expect(startSpy).toHaveBeenLastCalledWith(
+          expect.anything(),
+          expect.objectContaining({ acrValues: 'urn:okta:loa:2fa:any' })
+        );
+      });
+
+      it('forwards `maxAge` to the flow context', async () => {
+        const orch = new AuthorizationCodeFlowOrchestrator(flow, { emitBeforeRedirect: false });
+        await expect(orch.getToken({ maxAge: 300 })).rejects.toThrow(redirectError);
+        expect(startSpy).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ maxAge: 300 }));
+      });
+
+      // `max_age=0` means "re-authenticate unconditionally", so it has to survive the context build -
+      // a truthiness check would drop the one value with the strongest meaning
+      it('forwards `maxAge` of `0` to the flow context', async () => {
+        const orch = new AuthorizationCodeFlowOrchestrator(flow, { emitBeforeRedirect: false });
+        await expect(orch.getToken({ maxAge: 0 })).rejects.toThrow(redirectError);
+        expect(startSpy).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ maxAge: 0 }));
       });
 
       it('applies precedence: default < `stateData` < `originalUri` < `done(meta)`', async () => {

@@ -111,17 +111,18 @@ export class AuthorizationCodeFlowOrchestrator<
    * Defines how to search storage for an existing token
    * 
    * @remarks
-   * By default this method performs superset-based comparisons on `scopes` and `tags`.
+   * By default this method performs superset-based comparisons on `scopes` and `tags`, and matches
+   * a requested `acrValues` against the stored token's `acr` claim.
    */
   public async selectCredential (options: TokenOrchestrator.AuthorizeParams): Promise<Credential | null> {
-    const filter: Partial<Token.Metadata> = { scopes: options.scopes };
+    const filter: Partial<Token.Metadata> = { scopes: options.scopes, acrValues: options.acrValues };
 
     if (this.options.tags?.length ?? 0 > 0) {
       filter.tags = this.options.tags;
     }
 
     const matcher = (meta: Token.Metadata) => {
-      const { scopes, tags } = meta;
+      const { scopes, tags, claims } = meta;
 
       if (filter.tags && !hasSameValues(filter.tags, tags)) {
         return false;
@@ -130,6 +131,30 @@ export class AuthorizationCodeFlowOrchestrator<
       // stored token must contain (at least) all requested scopes
       if (filter.scopes && !isSuperset(scopes, filter.scopes)) {
         return false;
+      }
+
+      // Stored token must have been issued at an acceptable authentication context. Without this a
+      // stored single-factor token satisfies a request for `urn:okta:loa:2fa:any`, so no step-up is
+      // attempted - and a token that *was* stepped up cannot be told apart from one that wasn't.
+      //
+      // Membership rather than equality: `acrValues` is a list of *acceptable* values, so a token
+      // whose `acr` is any one of them satisfies the request. Comparing for equality would reject a
+      // two-factor token for a request naming only `urn:okta:loa:1fa:pwd` and force a pointless
+      // re-prompt. `acr` values are opaque identifiers with no defined ordering, so there is no
+      // notion of "stronger than" to rely on here - enumerating the acceptable values is what the
+      // plural `acr_values` request parameter is for.
+      if (filter.acrValues) {
+        const acr = claims?.acr;
+
+        if (typeof acr !== 'string') {
+          return false;
+        }
+
+        const acceptable = Array.isArray(filter.acrValues) ? filter.acrValues : [filter.acrValues];
+
+        if (!acceptable.includes(acr)) {
+          return false;
+        }
       }
 
       return true;
@@ -168,7 +193,18 @@ export class AuthorizationCodeFlowOrchestrator<
       throw new TokenOrchestratorError('providing a differing `clientId` or `issuer` is not currently supported');
     }
 
-    const context = { ...(params.scopes && { scopes: params.scopes }) };
+    // `acrValues` and `maxAge` change what the authorization server *does* - re-prompt for a
+    // stronger factor, or for a session older than `maxAge` - so they have to reach the authorize
+    // request. `maxAge` is compared against `undefined` rather than tested for truthiness, because
+    // `max_age=0` means "re-authenticate unconditionally" and is a meaningful request.
+    //
+    // `clientId` and `issuer` are deliberately still omitted: the guard above rejects any value
+    // differing from the flow's own, so forwarding them would be redundant.
+    const context = {
+      ...(params.scopes && { scopes: params.scopes }),
+      ...(params.acrValues && { acrValues: params.acrValues }),
+      ...(params.maxAge !== undefined && { maxAge: params.maxAge })
+    };
 
     if (this.options.avoidPrompting) {
       await this.flow.start({}, context);

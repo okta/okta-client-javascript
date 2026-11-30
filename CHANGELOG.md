@@ -21,6 +21,8 @@ All notable changes to this project will be documented in this file.
 - Improves error handling thrown by abstract methods in `HostOrchestrator.Host` ([#82](https://github.com/okta/okta-client-javascript/pull/82))
 - `AuthorizationCodeFlowOrchestrator.selectCredential` no longer matches on subset-scoped tokens in storage. Now correctly requests a new token when scopes cannot be satisfied from a stored token([#85](https://github.com/okta/okta-client-javascript/pull/85))
 - Updates `TokenOrchestrator` types to utilize new type param. Orchestrator-specific parameters can now be provided ([#89](https://github.com/okta/okta-client-javascript/pull/89))
+- `AuthorizationCodeFlowOrchestrator.requestToken` now forwards `acrValues` and `maxAge` into the flow context, so both reach the authorize request. Previously they were dropped when building the context, so a requested step-up never reached the authorization server
+- `AuthorizationCodeFlowOrchestrator.selectCredential` now matches a requested `acrValues` against the stored token's `acr` claim. Previously a stored single-factor token satisfied a request for a stronger authentication context, so no step-up was attempted
 
 ## [0.10.0] - 2026-09-23
 
