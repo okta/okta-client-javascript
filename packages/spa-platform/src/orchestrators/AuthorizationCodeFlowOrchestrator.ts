@@ -112,17 +112,12 @@ export class AuthorizationCodeFlowOrchestrator<
    * 
    * @remarks
    * By default this method performs superset-based comparisons on `scopes` and `tags`, and matches
-   * a requested `acrValues` against the `acrValues` the stored token was requested with.
+   * `acrValues` by membership against the values a stored token was *requested* with.
    *
-   * `acrValues` matching is by membership, since the parameter names the *acceptable* contexts and
-   * `acr` values have no defined ordering.
-   *
-   * Note this compares the `acrValues` a token was *requested* with, which {@link Token.Metadata}
-   * always carries. The returned `acr` claim is only in metadata when `TokenStorage.includeClaims`
-   * is set, so verify that claim on the resource server. To match on it here instead, override this
-   * method and filter {@link AuthFoundation!Credential.find | Credential.find} results on
-   * `credential.token.idToken` - that decrypts each token, which some platforms gate behind user
-   * interaction.
+   * The returned `acr` claim is not consulted - it is only in {@link Token.Metadata} when
+   * `TokenStorage.includeClaims` is set, so verify it on the resource server. To match on it here,
+   * override this method and filter {@link AuthFoundation!Credential.find | Credential.find}
+   * results on `credential.token.idToken`, which decrypts each token.
    */
   public async selectCredential (params: TokenOrchestrator.AuthorizeParams): Promise<Credential | null> {
     const filter: Partial<Token.Metadata> = { scopes: params.scopes, acrValues: params.acrValues };
