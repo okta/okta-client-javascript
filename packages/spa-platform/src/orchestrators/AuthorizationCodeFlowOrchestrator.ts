@@ -112,17 +112,27 @@ export class AuthorizationCodeFlowOrchestrator<
    * 
    * @remarks
    * By default this method performs superset-based comparisons on `scopes` and `tags`, and matches
-   * a requested `acrValues` against the stored token's `acr` claim.
+   * a requested `acrValues` against the `acrValues` the stored token was requested with.
+   *
+   * `acrValues` matching is by membership, since the parameter names the *acceptable* contexts and
+   * `acr` values have no defined ordering.
+   *
+   * Note this compares the `acrValues` a token was *requested* with, which {@link Token.Metadata}
+   * always carries. The returned `acr` claim is only in metadata when `TokenStorage.includeClaims`
+   * is set, so verify that claim on the resource server. To match on it here instead, override this
+   * method and filter {@link AuthFoundation!Credential.find | Credential.find} results on
+   * `credential.token.idToken` - that decrypts each token, which some platforms gate behind user
+   * interaction.
    */
-  public async selectCredential (options: TokenOrchestrator.AuthorizeParams): Promise<Credential | null> {
-    const filter: Partial<Token.Metadata> = { scopes: options.scopes, acrValues: options.acrValues };
+  public async selectCredential (params: TokenOrchestrator.AuthorizeParams): Promise<Credential | null> {
+    const filter: Partial<Token.Metadata> = { scopes: params.scopes, acrValues: params.acrValues };
 
     if (this.options.tags?.length ?? 0 > 0) {
       filter.tags = this.options.tags;
     }
 
     const matcher = (meta: Token.Metadata) => {
-      const { scopes, tags, claims } = meta;
+      const { scopes, tags, acrValues } = meta;
 
       if (filter.tags && !hasSameValues(filter.tags, tags)) {
         return false;
@@ -133,26 +143,17 @@ export class AuthorizationCodeFlowOrchestrator<
         return false;
       }
 
-      // Stored token must have been issued at an acceptable authentication context. Without this a
-      // stored single-factor token satisfies a request for `urn:okta:loa:2fa:any`, so no step-up is
-      // attempted - and a token that *was* stepped up cannot be told apart from one that wasn't.
-      //
-      // Membership rather than equality: `acrValues` is a list of *acceptable* values, so a token
-      // whose `acr` is any one of them satisfies the request. Comparing for equality would reject a
-      // two-factor token for a request naming only `urn:okta:loa:1fa:pwd` and force a pointless
-      // re-prompt. `acr` values are opaque identifiers with no defined ordering, so there is no
-      // notion of "stronger than" to rely on here - enumerating the acceptable values is what the
-      // plural `acr_values` request parameter is for.
+      // stored token must have been requested at an acceptable authentication context, otherwise a
+      // single-factor token satisfies a request for `urn:okta:loa:2fa:any` and no step-up happens
       if (filter.acrValues) {
-        const acr = claims?.acr;
-
-        if (typeof acr !== 'string') {
+        if (!acrValues) {
           return false;
         }
 
+        const requested = Array.isArray(acrValues) ? acrValues : [acrValues];
         const acceptable = Array.isArray(filter.acrValues) ? filter.acrValues : [filter.acrValues];
 
-        if (!acceptable.includes(acr)) {
+        if (!requested.some(value => acceptable.includes(value))) {
           return false;
         }
       }
@@ -177,7 +178,10 @@ export class AuthorizationCodeFlowOrchestrator<
    * @param params - OAuth2 parameters of the requested token
    * @internal
    */
-  protected async requestToken (params: AuthorizationCodeFlowOrchestrator.TokenParams): Promise<Token | null> {
+  protected async requestToken (
+    params: AuthorizationCodeFlowOrchestrator.TokenParams,
+    reason: AuthorizationCodeFlowOrchestrator.LoginPromptReason = 'authentication_required'
+  ): Promise<Token | null> {
     if (this.flow.inProgress) {
       throw new TokenOrchestratorError('flow already in progress');
     }
@@ -193,13 +197,7 @@ export class AuthorizationCodeFlowOrchestrator<
       throw new TokenOrchestratorError('providing a differing `clientId` or `issuer` is not currently supported');
     }
 
-    // `acrValues` and `maxAge` change what the authorization server *does* - re-prompt for a
-    // stronger factor, or for a session older than `maxAge` - so they have to reach the authorize
-    // request. `maxAge` is compared against `undefined` rather than tested for truthiness, because
-    // `max_age=0` means "re-authenticate unconditionally" and is a meaningful request.
-    //
-    // `clientId` and `issuer` are deliberately still omitted: the guard above rejects any value
-    // differing from the flow's own, so forwarding them would be redundant.
+    // `maxAge` is checked against `undefined`, not truthiness: `max_age=0` is a valid request
     const context = {
       ...(params.scopes && { scopes: params.scopes }),
       ...(params.acrValues && { acrValues: params.acrValues }),
@@ -231,7 +229,7 @@ export class AuthorizationCodeFlowOrchestrator<
         resolve = res;
       });
 
-      this.emitter.emit('login_prompt_required', { done: resolve, params });
+      this.emitter.emit('login_prompt_required', { done: resolve, params, reason });
       const event = await promise;
       if (typeof event === 'object') {
         Object.assign(meta, event);   // merges `meta` object with result from login prompt event
@@ -284,7 +282,25 @@ export class AuthorizationCodeFlowOrchestrator<
       }
     }
 
-    return this.requestToken(params);
+    return this.requestToken(params, await this.loginPromptReason(params));
+  }
+
+  /**
+   * Why {@link requestToken} is about to prompt - a credential matching everything but the
+   * requested `acrValues` means the user is already signed in and is being asked to step up
+   * @internal
+   */
+  protected async loginPromptReason (
+    params: AuthorizationCodeFlowOrchestrator.TokenParams
+  ): Promise<AuthorizationCodeFlowOrchestrator.LoginPromptReason> {
+    if (!params.acrValues) {
+      return 'authentication_required';
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { acrValues, ...rest } = params;
+
+    return (await this.selectCredential(rest)) ? 'step_up_required' : 'authentication_required';
   }
 
   /**
@@ -358,7 +374,18 @@ export namespace AuthorizationCodeFlowOrchestrator {
    * A map of possible events emitted by {@link AuthorizationCodeFlowOrchestrator.emitter} 
    * @interface
    */
+  /**
+   * Why a login prompt is required. `step_up_required` means a credential was found but does not
+   * satisfy the requested `acrValues`; `authentication_required` means none was found at all. Lets
+   * a listener handle a step-up differently from a first-time sign-in.
+   */
+  export type LoginPromptReason = 'authentication_required' | 'step_up_required';
+
   export type Events = {
-    'login_prompt_required': { done: () => void, params: AuthorizationCodeFlowOrchestrator.TokenParams };
+    'login_prompt_required': {
+      done: () => void,
+      params: AuthorizationCodeFlowOrchestrator.TokenParams,
+      reason: AuthorizationCodeFlowOrchestrator.LoginPromptReason
+    };
   } & TokenOrchestrator.Events;
 }
