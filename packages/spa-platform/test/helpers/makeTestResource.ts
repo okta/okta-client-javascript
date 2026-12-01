@@ -29,8 +29,6 @@ export const makeRawTestToken = (id?, overrides: Record<string, any> = {}) => {
     issuer: client.configuration.baseURL.href,
     clientId: client.configuration.clientId,
     scopes: overrides?.scopes ?? client.configuration.scopes,
-    // spread last so a test can set the params a token was requested with, eg `acrValues`
-    ...overrides?.context,
   };
   return {...mockTokenResponse(id, overrides), context};
 };

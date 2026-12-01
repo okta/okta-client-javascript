@@ -5,6 +5,13 @@ import { AuthorizationCodeFlowOrchestrator } from 'src/orchestrators/Authorizati
 import { FetchClient } from 'src/FetchClient';
 import { oauthClient, makeTestToken } from '../../helpers/makeTestResource';
 
+/** An ID token carrying an `acr` claim; `mockIDToken`'s fixed payload has none. */
+const idTokenWithAcr = (acr: string) => [
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImltanVzdGtpZGRpbmcifQ',
+  Buffer.from(JSON.stringify({ sub: '1234567890', iat: 1516239022, acr })).toString('base64url'),
+  'fakekeysignature'
+].join('.');
+
 
 describe('AuthorizationCodeFlowOrchestrator', () => {
   let flow;
@@ -105,18 +112,18 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
     });
 
     it('should request a new token when the stored token does not satisfy the requested acrValues', async () => {
-      await Credential.store(makeTestToken('one_factor', { context: { acrValues: 'urn:okta:loa:1fa:pwd' } }));
-      const t1 = makeTestToken('prompt_result', { context: { acrValues: 'urn:okta:loa:2fa:any' } });
+      await Credential.store(makeTestToken('one_factor', { idToken: idTokenWithAcr('urn:okta:loa:1fa:pwd') }));
+      const t1 = makeTestToken('prompt_result', { idToken: idTokenWithAcr('urn:okta:loa:2fa:any') });
       jest.spyOn(AuthorizationCodeFlow, 'PerformSilently').mockResolvedValue({ token: t1, context: {} });
 
-      // scopes match, but the stored token was requested at a weaker authentication context
+      // scopes match, but the stored token was issued at a weaker authentication context
       const orch = new AuthorizationCodeFlowOrchestrator(flow, { avoidPrompting: true });
       expect(await orch.getToken({ acrValues: 'urn:okta:loa:2fa:any' })).toEqual(t1);
       expect(AuthorizationCodeFlow.PerformSilently).toHaveBeenCalled();
     });
 
-    it('should return the stored token when its acrValues are among those requested', async () => {
-      const c1 = await Credential.store(makeTestToken('two_factor', { context: { acrValues: 'urn:okta:loa:2fa:any' } }));
+    it('should return the stored token when its acr claim is among the requested acrValues', async () => {
+      const c1 = await Credential.store(makeTestToken('two_factor', { idToken: idTokenWithAcr('urn:okta:loa:2fa:any') }));
       jest.spyOn(AuthorizationCodeFlow, 'PerformSilently').mockResolvedValue({ token: makeTestToken('unused'), context: {} });
 
       // `acrValues` names the *acceptable* contexts, so matching any one of them is enough
@@ -126,12 +133,12 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
       expect(AuthorizationCodeFlow.PerformSilently).not.toHaveBeenCalled();
     });
 
-    it('should request a new token when acrValues are requested and the stored token has none', async () => {
+    it('should request a new token when acrValues are requested and the stored token has no acr claim', async () => {
       await Credential.store(makeTestToken('no_acr'));
-      const t1 = makeTestToken('prompt_result', { context: { acrValues: 'urn:okta:loa:2fa:any' } });
+      const t1 = makeTestToken('prompt_result', { idToken: idTokenWithAcr('urn:okta:loa:2fa:any') });
       jest.spyOn(AuthorizationCodeFlow, 'PerformSilently').mockResolvedValue({ token: t1, context: {} });
 
-      // a token requested without any `acrValues` cannot satisfy a request for a specific one
+      // a token with no `acr` claim cannot prove an authentication context
       const orch = new AuthorizationCodeFlowOrchestrator(flow, { avoidPrompting: true });
       expect(await orch.getToken({ acrValues: 'urn:okta:loa:2fa:any' })).toEqual(t1);
       expect(AuthorizationCodeFlow.PerformSilently).toHaveBeenCalled();
@@ -389,7 +396,7 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
 
       // the user is already signed in - only the authentication context is insufficient
       it('is `step_up_required` when a credential matches but for the requested acrValues', async () => {
-        await Credential.store(makeTestToken('one_factor', { context: { acrValues: 'urn:okta:loa:1fa:pwd' } }));
+        await Credential.store(makeTestToken('one_factor', { idToken: idTokenWithAcr('urn:okta:loa:1fa:pwd') }));
         expect(await reasonFor({ acrValues: 'urn:okta:loa:2fa:any' })).toBe('step_up_required');
       });
 

@@ -111,23 +111,23 @@ export class AuthorizationCodeFlowOrchestrator<
    * Defines how to search storage for an existing token
    * 
    * @remarks
-   * By default this method performs superset-based comparisons on `scopes` and `tags`, and matches
-   * `acrValues` by membership against the values a stored token was *requested* with.
+   * By default this method performs superset-based comparisons on `scopes` and `tags`.
    *
-   * The returned `acr` claim is not consulted - it is only in {@link Token.Metadata} when
-   * `TokenStorage.includeClaims` is set, so verify it on the resource server. To match on it here,
-   * override this method and filter {@link AuthFoundation!Credential.find | Credential.find}
-   * results on `credential.token.idToken`, which decrypts each token.
+   * A requested `acrValues` is matched against the `acr` claim of each candidate's `idToken`, which
+   * reads the token itself rather than {@link Token.Metadata} - the claim is only in metadata when
+   * `TokenStorage.includeClaims` is set. Matching is by membership, since `acrValues` names the
+   * *acceptable* contexts. Without this a single-factor token satisfies a request for
+   * `urn:okta:loa:2fa:any` and no step-up is attempted.
    */
   public async selectCredential (params: TokenOrchestrator.AuthorizeParams): Promise<Credential | null> {
-    const filter: Partial<Token.Metadata> = { scopes: params.scopes, acrValues: params.acrValues };
+    const filter: Partial<Token.Metadata> = { scopes: params.scopes };
 
     if (this.options.tags?.length ?? 0 > 0) {
       filter.tags = this.options.tags;
     }
 
     const matcher = (meta: Token.Metadata) => {
-      const { scopes, tags, acrValues } = meta;
+      const { scopes, tags } = meta;
 
       if (filter.tags && !hasSameValues(filter.tags, tags)) {
         return false;
@@ -138,25 +138,26 @@ export class AuthorizationCodeFlowOrchestrator<
         return false;
       }
 
-      // stored token must have been requested at an acceptable authentication context, otherwise a
-      // single-factor token satisfies a request for `urn:okta:loa:2fa:any` and no step-up happens
-      if (filter.acrValues) {
-        if (!acrValues) {
-          return false;
-        }
-
-        const requested = Array.isArray(acrValues) ? acrValues : [acrValues];
-        const acceptable = Array.isArray(filter.acrValues) ? filter.acrValues : [filter.acrValues];
-
-        if (!requested.some(value => acceptable.includes(value))) {
-          return false;
-        }
-      }
-
       return true;
     };
 
-    return (await Credential.find(matcher))[0] ?? null;
+    const matches = await Credential.find(matcher);
+
+    if (!params.acrValues) {
+      return matches[0] ?? null;
+    }
+
+    const acceptable = Array.isArray(params.acrValues) ? params.acrValues : [params.acrValues];
+
+    for (const match of matches) {
+      const acr = match.token.idToken?.payload?.acr;
+
+      if (typeof acr === 'string' && acceptable.includes(acr)) {
+        return match;
+      }
+    }
+
+    return null;
   }
 
   /**
