@@ -279,7 +279,6 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
         expect(startSpy).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ maxAge: 300 }));
       });
 
-      // `max_age=0` means "re-authenticate unconditionally" - a truthiness check would drop it
       it('forwards `maxAge` of `0` to the flow context', async () => {
         const orch = new AuthorizationCodeFlowOrchestrator(flow, { emitBeforeRedirect: false });
         await expect(orch.getToken({ maxAge: 0 })).rejects.toThrow(redirectError);

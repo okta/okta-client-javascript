@@ -112,9 +112,8 @@ export class AuthorizationCodeFlowOrchestrator<
    * 
    * @remarks
    * By default this method performs superset-based comparisons on `scopes` and `tags`, and matches
-   * a requested `acrValues` against the `acr` claim of each candidate's `idToken`.
-   *
-   * The claim is read off the token rather than {@link Token.Metadata}, which only carries it when
+   * a requested `acrValues` against the `acr` claim of each candidate's `idToken`. The claim is read
+   * off the token rather than {@link Token.Metadata}, which only carries it when
    * `TokenStorage.includeClaims` is set.
    */
   public async selectCredential (params: TokenOrchestrator.AuthorizeParams): Promise<Credential | null> {
@@ -220,7 +219,6 @@ export class AuthorizationCodeFlowOrchestrator<
         resolve = res;
       });
 
-      // reaching here means no stored token satisfied the requested `acrValues`
       this.emitter.emit('login_prompt_required', {
         done: resolve,
         params,
@@ -349,15 +347,15 @@ export namespace AuthorizationCodeFlowOrchestrator {
   };
 
   /**
-   * A map of possible events emitted by {@link AuthorizationCodeFlowOrchestrator.emitter} 
-   * @interface
-   */
-  /**
-   * Why a login prompt is required, so a listener can handle a step-up differently from a
-   * first-time sign-in - a popup rather than a redirect, say
+   * Why a login prompt is required, so a listener can handle a step-up differently
+   * from a first-time sign-in
    */
   export type LoginPromptReason = 'authentication_required' | 'step_up_required';
 
+  /**
+   * A map of possible events emitted by {@link AuthorizationCodeFlowOrchestrator.emitter}
+   * @interface
+   */
   export type Events = {
     'login_prompt_required': {
       done: () => void,
