@@ -116,7 +116,6 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
       const t1 = makeTestToken('prompt_result', { idToken: idTokenWithAcr('urn:okta:loa:2fa:any') });
       jest.spyOn(AuthorizationCodeFlow, 'PerformSilently').mockResolvedValue({ token: t1, context: {} });
 
-      // scopes match, but the stored token was issued at a weaker authentication context
       const orch = new AuthorizationCodeFlowOrchestrator(flow, { avoidPrompting: true });
       expect(await orch.getToken({ acrValues: 'urn:okta:loa:2fa:any' })).toEqual(t1);
       expect(AuthorizationCodeFlow.PerformSilently).toHaveBeenCalled();
@@ -126,7 +125,6 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
       const c1 = await Credential.store(makeTestToken('two_factor', { idToken: idTokenWithAcr('urn:okta:loa:2fa:any') }));
       jest.spyOn(AuthorizationCodeFlow, 'PerformSilently').mockResolvedValue({ token: makeTestToken('unused'), context: {} });
 
-      // `acrValues` names the *acceptable* contexts, so matching any one of them is enough
       const orch = new AuthorizationCodeFlowOrchestrator(flow, { avoidPrompting: true });
       const acrValues = ['urn:okta:loa:1fa:pwd', 'urn:okta:loa:2fa:any'];
       expect(await orch.getToken({ acrValues })).toEqual(c1.token);
@@ -138,7 +136,6 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
       const t1 = makeTestToken('prompt_result', { idToken: idTokenWithAcr('urn:okta:loa:2fa:any') });
       jest.spyOn(AuthorizationCodeFlow, 'PerformSilently').mockResolvedValue({ token: t1, context: {} });
 
-      // a token with no `acr` claim cannot prove an authentication context
       const orch = new AuthorizationCodeFlowOrchestrator(flow, { avoidPrompting: true });
       expect(await orch.getToken({ acrValues: 'urn:okta:loa:2fa:any' })).toEqual(t1);
       expect(AuthorizationCodeFlow.PerformSilently).toHaveBeenCalled();
@@ -267,8 +264,6 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
         expect(stateData).toEqual({ foo: 1 });
       });
 
-      // both reach the authorize request through the flow's context, which is what makes a step-up
-      // actually happen rather than re-requesting the same assurance level
       it('forwards `acrValues` to the flow context', async () => {
         const orch = new AuthorizationCodeFlowOrchestrator(flow, { emitBeforeRedirect: false });
         await expect(orch.getToken({ acrValues: 'urn:okta:loa:2fa:any' })).rejects.toThrow(redirectError);
@@ -394,7 +389,6 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
         expect(await reasonFor({ scopes: ['openid', 'foobar'] })).toBe('authentication_required');
       });
 
-      // the user is already signed in - only the authentication context is insufficient
       it('is `step_up_required` when a credential matches but for the requested acrValues', async () => {
         await Credential.store(makeTestToken('one_factor', { idToken: idTokenWithAcr('urn:okta:loa:1fa:pwd') }));
         expect(await reasonFor({ acrValues: 'urn:okta:loa:2fa:any' })).toBe('step_up_required');

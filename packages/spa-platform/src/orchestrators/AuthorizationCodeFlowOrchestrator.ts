@@ -111,13 +111,11 @@ export class AuthorizationCodeFlowOrchestrator<
    * Defines how to search storage for an existing token
    * 
    * @remarks
-   * By default this method performs superset-based comparisons on `scopes` and `tags`.
+   * By default this method performs superset-based comparisons on `scopes` and `tags`, and matches
+   * a requested `acrValues` against the `acr` claim of each candidate's `idToken`.
    *
-   * A requested `acrValues` is matched against the `acr` claim of each candidate's `idToken`, which
-   * reads the token itself rather than {@link Token.Metadata} - the claim is only in metadata when
-   * `TokenStorage.includeClaims` is set. Matching is by membership, since `acrValues` names the
-   * *acceptable* contexts. Without this a single-factor token satisfies a request for
-   * `urn:okta:loa:2fa:any` and no step-up is attempted.
+   * The claim is read off the token rather than {@link Token.Metadata}, which only carries it when
+   * `TokenStorage.includeClaims` is set.
    */
   public async selectCredential (params: TokenOrchestrator.AuthorizeParams): Promise<Credential | null> {
     const filter: Partial<Token.Metadata> = { scopes: params.scopes };
@@ -193,7 +191,7 @@ export class AuthorizationCodeFlowOrchestrator<
       throw new TokenOrchestratorError('providing a differing `clientId` or `issuer` is not currently supported');
     }
 
-    // `maxAge` is checked against `undefined`, not truthiness: `max_age=0` is a valid request
+    // `maxAge` is not truthiness-checked: `max_age=0` is a valid request
     const context = {
       ...(params.scopes && { scopes: params.scopes }),
       ...(params.acrValues && { acrValues: params.acrValues }),
@@ -282,8 +280,8 @@ export class AuthorizationCodeFlowOrchestrator<
   }
 
   /**
-   * Why {@link requestToken} is about to prompt - a credential matching everything but the
-   * requested `acrValues` means the user is already signed in and is being asked to step up
+   * A credential matching everything but the requested `acrValues` means the user is already
+   * signed in and is being asked to step up
    * @internal
    */
   protected async loginPromptReason (
@@ -371,9 +369,8 @@ export namespace AuthorizationCodeFlowOrchestrator {
    * @interface
    */
   /**
-   * Why a login prompt is required. `step_up_required` means a credential was found but does not
-   * satisfy the requested `acrValues`; `authentication_required` means none was found at all. Lets
-   * a listener handle a step-up differently from a first-time sign-in.
+   * Why a login prompt is required, so a listener can handle a step-up differently from a
+   * first-time sign-in - a popup rather than a redirect, say
    */
   export type LoginPromptReason = 'authentication_required' | 'step_up_required';
 
