@@ -22,7 +22,7 @@ All notable changes to this project will be documented in this file.
 - `AuthorizationCodeFlowOrchestrator.selectCredential` no longer matches on subset-scoped tokens in storage. Now correctly requests a new token when scopes cannot be satisfied from a stored token([#85](https://github.com/okta/okta-client-javascript/pull/85))
 - Updates `TokenOrchestrator` types to utilize new type param. Orchestrator-specific parameters can now be provided ([#89](https://github.com/okta/okta-client-javascript/pull/89))
 - `AuthorizationCodeFlowOrchestrator.requestToken` now forwards `acrValues` and `maxAge` into the flow context, so both reach the authorize request. Previously they were dropped when building the context, so a requested step-up never reached the authorization server
-- `AuthorizationCodeFlowOrchestrator.selectCredential` now matches a requested `acrValues` against the `acrValues` a stored token was requested with. Previously a stored single-factor token satisfied a request for a stronger authentication context, so no step-up was attempted
+- `AuthorizationCodeFlowOrchestrator.selectCredential` now matches a requested `acrValues` against the `acr` claim of each candidate's `idToken`. Previously a stored single-factor token satisfied a request for a stronger authentication context, so no step-up was attempted
 
 ### Added
 - `AuthorizationCodeFlowOrchestrator`'s `login_prompt_required` event now carries a `reason` of `authentication_required` or `step_up_required`, so a listener can handle a step-up differently from a first-time sign-in

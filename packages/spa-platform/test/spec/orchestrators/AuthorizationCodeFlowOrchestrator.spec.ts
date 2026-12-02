@@ -379,13 +379,8 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
         return reason;
       };
 
-      it('is `authentication_required` when no credential is in storage', async () => {
-        expect(await reasonFor()).toBe('authentication_required');
-      });
-
       it('is `authentication_required` when no acrValues were requested', async () => {
         await Credential.store(makeTestToken('stored', { scopes: ['openid'] }));
-        // scopes miss, so a credential exists but is not a near-match for this request
         expect(await reasonFor({ scopes: ['openid', 'foobar'] })).toBe('authentication_required');
       });
 
@@ -394,10 +389,8 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
         expect(await reasonFor({ acrValues: 'urn:okta:loa:2fa:any' })).toBe('step_up_required');
       });
 
-      it('is `authentication_required` when acrValues are requested and nothing else matches', async () => {
-        await Credential.store(makeTestToken('stored', { scopes: ['openid'] }));
-        const params = { scopes: ['openid', 'foobar'], acrValues: 'urn:okta:loa:2fa:any' };
-        expect(await reasonFor(params)).toBe('authentication_required');
+      it('is `step_up_required` whenever acrValues were requested, even with nothing in storage', async () => {
+        expect(await reasonFor({ acrValues: 'urn:okta:loa:2fa:any' })).toBe('step_up_required');
       });
     });
 

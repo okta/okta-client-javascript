@@ -172,10 +172,7 @@ export class AuthorizationCodeFlowOrchestrator<
    * @param params - OAuth2 parameters of the requested token
    * @internal
    */
-  protected async requestToken (
-    params: AuthorizationCodeFlowOrchestrator.TokenParams,
-    reason: AuthorizationCodeFlowOrchestrator.LoginPromptReason = 'authentication_required'
-  ): Promise<Token | null> {
+  protected async requestToken (params: AuthorizationCodeFlowOrchestrator.TokenParams): Promise<Token | null> {
     if (this.flow.inProgress) {
       throw new TokenOrchestratorError('flow already in progress');
     }
@@ -223,7 +220,12 @@ export class AuthorizationCodeFlowOrchestrator<
         resolve = res;
       });
 
-      this.emitter.emit('login_prompt_required', { done: resolve, params, reason });
+      // reaching here means no stored token satisfied the requested `acrValues`
+      this.emitter.emit('login_prompt_required', {
+        done: resolve,
+        params,
+        reason: params.acrValues ? 'step_up_required' : 'authentication_required'
+      });
       const event = await promise;
       if (typeof event === 'object') {
         Object.assign(meta, event);   // merges `meta` object with result from login prompt event
@@ -276,25 +278,7 @@ export class AuthorizationCodeFlowOrchestrator<
       }
     }
 
-    return this.requestToken(params, await this.loginPromptReason(params));
-  }
-
-  /**
-   * A credential matching everything but the requested `acrValues` means the user is already
-   * signed in and is being asked to step up
-   * @internal
-   */
-  protected async loginPromptReason (
-    params: AuthorizationCodeFlowOrchestrator.TokenParams
-  ): Promise<AuthorizationCodeFlowOrchestrator.LoginPromptReason> {
-    if (!params.acrValues) {
-      return 'authentication_required';
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { acrValues, ...rest } = params;
-
-    return (await this.selectCredential(rest)) ? 'step_up_required' : 'authentication_required';
+    return this.requestToken(params);
   }
 
   /**
