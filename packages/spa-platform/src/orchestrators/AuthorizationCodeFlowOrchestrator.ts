@@ -111,10 +111,7 @@ export class AuthorizationCodeFlowOrchestrator<
    * Defines how to search storage for an existing token
    * 
    * @remarks
-   * By default this method performs superset-based comparisons on `scopes` and `tags`, and matches
-   * a requested `acrValues` against the `acr` claim of each candidate's `idToken`. The claim is read
-   * off the token rather than {@link Token.Metadata}, which only carries it when
-   * `TokenStorage.includeClaims` is set.
+   * By default this method performs superset-based comparisons on `scopes` and `tags`.
    */
   public async selectCredential (params: TokenOrchestrator.AuthorizeParams): Promise<Credential | null> {
     const filter: Partial<Token.Metadata> = { scopes: params.scopes };
@@ -187,7 +184,6 @@ export class AuthorizationCodeFlowOrchestrator<
       throw new TokenOrchestratorError('providing a differing `clientId` or `issuer` is not currently supported');
     }
 
-    // `maxAge` is not truthiness-checked: `max_age=0` is a valid request
     const context = {
       ...(params.scopes && { scopes: params.scopes }),
       ...(params.acrValues && { acrValues: params.acrValues }),
@@ -346,14 +342,10 @@ export namespace AuthorizationCodeFlowOrchestrator {
     stateData?: JsonRecord;
   };
 
-  /**
-   * Why a login prompt is required, so a listener can handle a step-up differently
-   * from a first-time sign-in
-   */
   export type LoginPromptReason = 'authentication_required' | 'step_up_required';
 
   /**
-   * A map of possible events emitted by {@link AuthorizationCodeFlowOrchestrator.emitter}
+   * A map of possible events emitted by {@link AuthorizationCodeFlowOrchestrator.emitter} 
    * @interface
    */
   export type Events = {

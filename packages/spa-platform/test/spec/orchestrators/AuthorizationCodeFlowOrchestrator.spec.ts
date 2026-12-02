@@ -5,7 +5,6 @@ import { AuthorizationCodeFlowOrchestrator } from 'src/orchestrators/Authorizati
 import { FetchClient } from 'src/FetchClient';
 import { oauthClient, makeTestToken } from '../../helpers/makeTestResource';
 
-/** An ID token carrying an `acr` claim; `mockIDToken`'s fixed payload has none. */
 const idTokenWithAcr = (acr: string) => [
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImltanVzdGtpZGRpbmcifQ',
   Buffer.from(JSON.stringify({ sub: '1234567890', iat: 1516239022, acr })).toString('base64url'),
