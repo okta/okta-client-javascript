@@ -52,8 +52,14 @@ describe('JWT', () => {
         expect(jwt.isValid).toBe(false);
       });
 
-      it('is expired when `exp` is now', () => {
+      it('is not expired when `exp` is now', () => {
         const jwt = new JWT(writeJWT({ exp: now }));
+        expect(jwt.isExpired).toBe(false);
+        expect(jwt.isValid).toBe(true);
+      });
+
+      it('is expired when `exp` was 1 second ago', () => {
+        const jwt = new JWT(writeJWT({ exp: now - 1 }));
         expect(jwt.isExpired).toBe(true);
         expect(jwt.isValid).toBe(false);
       });
@@ -68,7 +74,8 @@ describe('JWT', () => {
         Platform.TimeCoordinator.clockTolerance = 60;
         expect(new JWT(writeJWT({ exp: now + 30 })).isExpired).toBe(false);
         expect(new JWT(writeJWT({ exp: now - 30 })).isExpired).toBe(false);
-        expect(new JWT(writeJWT({ exp: now - 60 })).isExpired).toBe(true);
+        expect(new JWT(writeJWT({ exp: now - 60 })).isExpired).toBe(false);
+        expect(new JWT(writeJWT({ exp: now - 61 })).isExpired).toBe(true);
         expect(new JWT(writeJWT({ exp: now - 90 })).isExpired).toBe(true);
       });
     });
