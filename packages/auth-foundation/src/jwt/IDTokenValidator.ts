@@ -146,8 +146,7 @@ export const DefaultIDTokenValidator: IDTokenValidator = {
           break;
 
         case 'expirationTime':
-          const now = Platform.TimeCoordinator.now();
-          if (jwt.expirationTime && now.isBefore(jwt.expirationTime)) {
+          if (jwt.expirationTime && !jwt.isExpired) {
             break;
           }
           throw new JWTError('jwt has expired');

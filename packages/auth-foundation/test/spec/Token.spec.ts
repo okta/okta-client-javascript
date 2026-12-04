@@ -194,6 +194,25 @@ describe('Token', () => {
       expect(t2.isExpired).toBe(true);
     });
 
+    it('get isExpired applies `clockTolerance` leniently', () => {
+      const { raw } = context;
+      raw.expiresIn = 300;
+      Platform.TimeCoordinator.clockTolerance = 60;
+      try {
+        raw.issuedAt = Date.now() - (270 * 1000);   // expires in 30 seconds
+        expect(new Token(raw).isExpired).toBe(false);
+
+        raw.issuedAt = Date.now() - (330 * 1000);   // expired 30 seconds ago
+        expect(new Token(raw).isExpired).toBe(false);
+
+        raw.issuedAt = Date.now() - (390 * 1000);   // expired 90 seconds ago
+        expect(new Token(raw).isExpired).toBe(true);
+      }
+      finally {
+        Platform.TimeCoordinator.clockTolerance = 0;   // restore clockTolerance
+      }
+    });
+
     describe('get scopes', () => {
       it('should return scopes are array of strings', () => {
         const { raw } = context;

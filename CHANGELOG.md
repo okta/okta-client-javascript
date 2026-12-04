@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.11.1] - 2026-12-04
+
+### `@okta/auth-foundation`
+
+### Fixed
+- Time comparisons now apply `TimeCoordinator.clockTolerance` leniently fixing an issue with non-zero tolerance configurations. ([#94](https://github.com/okta/okta-client-javascript/pull/94))
+
 ## [0.11.0] - 2026-23-10
 
 ### `@okta/auth-foundation`
