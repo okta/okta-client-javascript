@@ -63,6 +63,14 @@ describe('JWT', () => {
         expect(jwt.isExpired).toBe(false);
         expect(jwt.isValid).toBe(true);
       });
+
+      it('applies `clockTolerance` leniently', () => {
+        Platform.TimeCoordinator.clockTolerance = 60;
+        expect(new JWT(writeJWT({ exp: now + 30 })).isExpired).toBe(false);
+        expect(new JWT(writeJWT({ exp: now - 30 })).isExpired).toBe(false);
+        expect(new JWT(writeJWT({ exp: now - 60 })).isExpired).toBe(true);
+        expect(new JWT(writeJWT({ exp: now - 90 })).isExpired).toBe(true);
+      });
     });
 
     describe('nbf', () => {
