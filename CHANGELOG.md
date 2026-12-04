@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.12.0] - 2026-12-04
+## [0.11.1] - 2026-12-04
 
 ### `@okta/auth-foundation`
 
