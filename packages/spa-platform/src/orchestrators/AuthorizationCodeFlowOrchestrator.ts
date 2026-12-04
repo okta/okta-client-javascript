@@ -113,8 +113,8 @@ export class AuthorizationCodeFlowOrchestrator<
    * @remarks
    * By default this method performs superset-based comparisons on `scopes` and `tags`.
    */
-  public async selectCredential (options: TokenOrchestrator.AuthorizeParams): Promise<Credential | null> {
-    const filter: Partial<Token.Metadata> = { scopes: options.scopes };
+  public async selectCredential (params: TokenOrchestrator.AuthorizeParams): Promise<Credential | null> {
+    const filter: Partial<Token.Metadata> = { scopes: params.scopes };
 
     if (this.options.tags?.length ?? 0 > 0) {
       filter.tags = this.options.tags;
@@ -135,7 +135,23 @@ export class AuthorizationCodeFlowOrchestrator<
       return true;
     };
 
-    return (await Credential.find(matcher))[0] ?? null;
+    const matches = await Credential.find(matcher);
+
+    if (!params.acrValues) {
+      return matches[0] ?? null;
+    }
+
+    const acceptable = Array.isArray(params.acrValues) ? params.acrValues : [params.acrValues];
+
+    for (const match of matches) {
+      const acr = match.token.idToken?.payload?.acr;
+
+      if (typeof acr === 'string' && acceptable.includes(acr)) {
+        return match;
+      }
+    }
+
+    return null;
   }
 
   /**
@@ -168,7 +184,11 @@ export class AuthorizationCodeFlowOrchestrator<
       throw new TokenOrchestratorError('providing a differing `clientId` or `issuer` is not currently supported');
     }
 
-    const context = { ...(params.scopes && { scopes: params.scopes }) };
+    const context = {
+      ...(params.scopes && { scopes: params.scopes }),
+      ...(params.acrValues && { acrValues: params.acrValues }),
+      ...(params.maxAge !== undefined && { maxAge: params.maxAge })
+    };
 
     if (this.options.avoidPrompting) {
       await this.flow.start({}, context);
@@ -195,7 +215,11 @@ export class AuthorizationCodeFlowOrchestrator<
         resolve = res;
       });
 
-      this.emitter.emit('login_prompt_required', { done: resolve, params });
+      this.emitter.emit('login_prompt_required', {
+        done: resolve,
+        params,
+        reason: params.acrValues ? 'step_up_required' : 'authentication_required'
+      });
       const event = await promise;
       if (typeof event === 'object') {
         Object.assign(meta, event);   // merges `meta` object with result from login prompt event
@@ -318,11 +342,17 @@ export namespace AuthorizationCodeFlowOrchestrator {
     stateData?: JsonRecord;
   };
 
+  export type LoginPromptReason = 'authentication_required' | 'step_up_required';
+
   /**
    * A map of possible events emitted by {@link AuthorizationCodeFlowOrchestrator.emitter} 
    * @interface
    */
   export type Events = {
-    'login_prompt_required': { done: () => void, params: AuthorizationCodeFlowOrchestrator.TokenParams };
+    'login_prompt_required': {
+      done: () => void,
+      params: AuthorizationCodeFlowOrchestrator.TokenParams,
+      reason: AuthorizationCodeFlowOrchestrator.LoginPromptReason
+    };
   } & TokenOrchestrator.Events;
 }
