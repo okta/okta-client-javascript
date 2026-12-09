@@ -5,6 +5,12 @@ import { AuthorizationCodeFlowOrchestrator } from 'src/orchestrators/Authorizati
 import { FetchClient } from 'src/FetchClient';
 import { oauthClient, makeTestToken } from '../../helpers/makeTestResource';
 
+const idTokenWithAcr = (acr: string) => [
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImltanVzdGtpZGRpbmcifQ',
+  Buffer.from(JSON.stringify({ sub: '1234567890', iat: 1516239022, acr })).toString('base64url'),
+  'fakekeysignature'
+].join('.');
+
 
 describe('AuthorizationCodeFlowOrchestrator', () => {
   let flow;
@@ -102,6 +108,36 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
       const orch = new AuthorizationCodeFlowOrchestrator(flow, { avoidPrompting: true });
       expect(await orch.getToken({ scopes: desiredScopes })).toEqual(c1.token);
       expect(AuthorizationCodeFlow.PerformSilently).not.toHaveBeenCalled();
+    });
+
+    it('should request a new token when the stored token does not satisfy the requested acrValues', async () => {
+      await Credential.store(makeTestToken('one_factor', { idToken: idTokenWithAcr('urn:okta:loa:1fa:pwd') }));
+      const t1 = makeTestToken('prompt_result', { idToken: idTokenWithAcr('urn:okta:loa:2fa:any') });
+      jest.spyOn(AuthorizationCodeFlow, 'PerformSilently').mockResolvedValue({ token: t1, context: {} });
+
+      const orch = new AuthorizationCodeFlowOrchestrator(flow, { avoidPrompting: true });
+      expect(await orch.getToken({ acrValues: 'urn:okta:loa:2fa:any' })).toEqual(t1);
+      expect(AuthorizationCodeFlow.PerformSilently).toHaveBeenCalled();
+    });
+
+    it('should return the stored token when its acr claim is among the requested acrValues', async () => {
+      const c1 = await Credential.store(makeTestToken('two_factor', { idToken: idTokenWithAcr('urn:okta:loa:2fa:any') }));
+      jest.spyOn(AuthorizationCodeFlow, 'PerformSilently').mockResolvedValue({ token: makeTestToken('unused'), context: {} });
+
+      const orch = new AuthorizationCodeFlowOrchestrator(flow, { avoidPrompting: true });
+      const acrValues = ['urn:okta:loa:1fa:pwd', 'urn:okta:loa:2fa:any'];
+      expect(await orch.getToken({ acrValues })).toEqual(c1.token);
+      expect(AuthorizationCodeFlow.PerformSilently).not.toHaveBeenCalled();
+    });
+
+    it('should request a new token when acrValues are requested and the stored token has no acr claim', async () => {
+      await Credential.store(makeTestToken('no_acr'));
+      const t1 = makeTestToken('prompt_result', { idToken: idTokenWithAcr('urn:okta:loa:2fa:any') });
+      jest.spyOn(AuthorizationCodeFlow, 'PerformSilently').mockResolvedValue({ token: t1, context: {} });
+
+      const orch = new AuthorizationCodeFlowOrchestrator(flow, { avoidPrompting: true });
+      expect(await orch.getToken({ acrValues: 'urn:okta:loa:2fa:any' })).toEqual(t1);
+      expect(AuthorizationCodeFlow.PerformSilently).toHaveBeenCalled();
     });
 
     it('will remove expired tokens from storage if refreshing fails', async () => {
@@ -227,6 +263,27 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
         expect(stateData).toEqual({ foo: 1 });
       });
 
+      it('forwards `acrValues` to the flow context', async () => {
+        const orch = new AuthorizationCodeFlowOrchestrator(flow, { emitBeforeRedirect: false });
+        await expect(orch.getToken({ acrValues: 'urn:okta:loa:2fa:any' })).rejects.toThrow(redirectError);
+        expect(startSpy).toHaveBeenLastCalledWith(
+          expect.anything(),
+          expect.objectContaining({ acrValues: 'urn:okta:loa:2fa:any' })
+        );
+      });
+
+      it('forwards `maxAge` to the flow context', async () => {
+        const orch = new AuthorizationCodeFlowOrchestrator(flow, { emitBeforeRedirect: false });
+        await expect(orch.getToken({ maxAge: 300 })).rejects.toThrow(redirectError);
+        expect(startSpy).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ maxAge: 300 }));
+      });
+
+      it('forwards `maxAge` of `0` to the flow context', async () => {
+        const orch = new AuthorizationCodeFlowOrchestrator(flow, { emitBeforeRedirect: false });
+        await expect(orch.getToken({ maxAge: 0 })).rejects.toThrow(redirectError);
+        expect(startSpy).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ maxAge: 0 }));
+      });
+
       it('applies precedence: default < `stateData` < `originalUri` < `done(meta)`', async () => {
         const orch = new AuthorizationCodeFlowOrchestrator(flow, { emitBeforeRedirect: false });
 
@@ -298,6 +355,40 @@ describe('AuthorizationCodeFlowOrchestrator', () => {
         })).rejects.toThrow(redirectError);
         expect(startSpy).toHaveBeenLastCalledWith({ originalUri: '/a', foo: 1 }, { scopes: ['foo'] });
         expect(fetchSpy).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('`login_prompt_required` reason', () => {
+      const redirectError = new TokenOrchestratorError('Fatal error, failed to perform redirect');
+
+      beforeEach(() => {
+        jest.spyOn(AuthorizationCodeFlow, 'PerformRedirect').mockResolvedValue(undefined);
+      });
+
+      const reasonFor = async (params = {}) => {
+        const orch = new AuthorizationCodeFlowOrchestrator(flow);
+        let reason;
+        orch.on('login_prompt_required', (event) => {
+          reason = event.reason;
+          event.done();
+        });
+
+        await expect(orch.getToken(params)).rejects.toThrow(redirectError);
+        return reason;
+      };
+
+      it('is `authentication_required` when no acrValues were requested', async () => {
+        await Credential.store(makeTestToken('stored', { scopes: ['openid'] }));
+        expect(await reasonFor({ scopes: ['openid', 'foobar'] })).toBe('authentication_required');
+      });
+
+      it('is `step_up_required` when a credential matches but for the requested acrValues', async () => {
+        await Credential.store(makeTestToken('one_factor', { idToken: idTokenWithAcr('urn:okta:loa:1fa:pwd') }));
+        expect(await reasonFor({ acrValues: 'urn:okta:loa:2fa:any' })).toBe('step_up_required');
+      });
+
+      it('is `step_up_required` whenever acrValues were requested, even with nothing in storage', async () => {
+        expect(await reasonFor({ acrValues: 'urn:okta:loa:2fa:any' })).toBe('step_up_required');
       });
     });
 
