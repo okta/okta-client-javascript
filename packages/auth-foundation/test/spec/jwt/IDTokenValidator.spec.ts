@@ -1,6 +1,7 @@
 import { DefaultIDTokenValidator, IDTokenValidator, JWT } from 'src/jwt';
 import { JWTError } from 'src/errors';
 import { b64u, buf } from 'src/crypto';
+import { Platform } from 'src/platform/Platform';
 
 const writeJWT = (header: Record<string, unknown>, claims: Record<string, unknown>) => {
   const head = b64u(buf(JSON.stringify(header)));
@@ -123,6 +124,25 @@ describe('DefaultIDTokenValidator', () => {
       payload.exp -= 600;
       const jwt = new JWT(writeJWT(header, payload));
       expect(() => validate(jwt)).toThrow(new JWTError('jwt has expired'));
+    });
+
+    it('expirationTime (exp) applies `clockTolerance` leniently', () => {
+      const { header, payload } = context;
+      const now = payload.iat;
+      Platform.TimeCoordinator.clockTolerance = 60;
+      try {
+        const jwt1 = new JWT(writeJWT(header, { ...payload, exp: now + 10 }));
+        expect(() => validate(jwt1)).not.toThrow();
+
+        const jwt2 = new JWT(writeJWT(header, { ...payload, iat: now - 120, exp: now - 30 }));
+        expect(() => validate(jwt2)).not.toThrow();
+
+        const jwt3 = new JWT(writeJWT(header, { ...payload, iat: now - 120, exp: now - 90 }));
+        expect(() => validate(jwt3)).toThrow(new JWTError('jwt has expired'));
+      }
+      finally {
+        Platform.TimeCoordinator.clockTolerance = 0;   // restore clockTolerance
+      }
     });
 
     it('issuedAtTime', () => {

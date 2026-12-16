@@ -201,13 +201,13 @@ export class Token implements JSONSerializable, Expires, RequestAuthorizer {
   }
 
   /**
-   * Compares `this.expiresAt` against `TimeCoordinator` to determine if Token is expired
+   * Compares `this.expiresAt` against `TimeCoordinator` to determine if Token is expired, allowing for `TimeCoordinator.clockTolerance`
    * @public
    */
   get isExpired (): boolean {
-    // TODO: revisit
-    const now = Platform.TimeCoordinator.now().asDate;
-    return +this.expiresAt - +now <= 0;
+    const now = Platform.TimeCoordinator.now();
+    // `isAfter` applies `clockTolerance` leniently, extending validity beyond `expiresAt`
+    return now.isAfter(this.expiresAt);
   }
 
   /**

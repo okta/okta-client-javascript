@@ -344,8 +344,8 @@ export class JWT implements RawRepresentable, Expires {
     return this.expirationTime;
   }
   /**
-   * Compares the current time with the {@link JWT.expirationTime}.
-   * 
+   * Compares the current time with the {@link JWT.expirationTime}, allowing for `TimeCoordinator.clockTolerance`
+   *
    * @see {@link Platform.TimeCoordinator}
    */
   get isExpired (): boolean {
@@ -353,7 +353,8 @@ export class JWT implements RawRepresentable, Expires {
       return false;
     }
     const now = Platform.TimeCoordinator.now();
-    return !now.isBefore(this.expirationTime);
+    // `isAfter` applies `clockTolerance` leniently, extending validity beyond `exp`
+    return now.isAfter(this.expirationTime);
   }
   /**
    * Returns `true`, if the token is not expired, compared to the {@link JWT.expirationTime}
