@@ -23,7 +23,7 @@ export default defineConfig(configEnv => ({
     port: 8080,
   },
   build: {
-    sourcemap: true,
+    sourcemap: false,
   },
   preview: {
     port: 8080,
@@ -31,7 +31,7 @@ export default defineConfig(configEnv => ({
   plugins: [
     react(),
     tsConfigPaths(),
-    mockResourceServerPlugin() as Plugin,
+    mockResourceServerPlugin(),
   ],
   define: env,
 }));

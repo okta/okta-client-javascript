@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tsConfigPaths from 'vite-tsconfig-paths'
 import { mockResourceServerPlugin } from '@repo/mock-resource-server/vite-plugin';
@@ -28,7 +28,7 @@ export default defineConfig(configEnv => ({
   plugins: [
     react(),
     tsConfigPaths(),
-    mockResourceServerPlugin({ allowSkipParam: true }) as Plugin,
+    mockResourceServerPlugin({ allowSkipParam: true }),
   ],
   define: env,
 }));
