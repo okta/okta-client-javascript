@@ -1,4 +1,4 @@
-# @okta/mock-auth-server
+# @repo/mock-auth-server
 
 A mock OAuth2 Authorization Server for the purposes of e2e testing. **NOT INTENDED FOR A PRODUCTION ENVIRONMENT**
 
@@ -8,8 +8,12 @@ A mock OAuth2 Authorization Server for the purposes of e2e testing. **NOT INTEND
 
 ## Installation
 
-```sh
-yarn add -D @okta/mock-auth-server
+Internal workspace package (not published). Add it as a dev dependency of another workspace:
+
+```json
+"devDependencies": {
+  "@repo/mock-auth-server": "*"
+}
 ```
 
 ## Running

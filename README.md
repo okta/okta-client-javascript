@@ -40,8 +40,8 @@ To work on a single package, `cd` into it under `packages/` and use its local sc
 ### Repo structure
 
 ```
-packages/     the published SDKs (see above) plus internal dev tooling (mock-auth-server)
-tooling/      shared build/lint/test config used across packages
+packages/     the published SDKs (see above)
+tooling/      shared build/lint/test config and internal dev tooling (e.g. mock servers) used across packages
 e2e/          sample apps exercising the SDKs end-to-end
 docs/         source for the documentation site
 ```
