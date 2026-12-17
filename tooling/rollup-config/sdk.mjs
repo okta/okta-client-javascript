@@ -31,6 +31,8 @@ export default function (tsModule, packageJson) {
         typescript: tsModule,
         compilerOptions: {
           sourceMap: true,
+          sourceRoot: path.resolve('src'),
+          inlineSources: true,
           declaration: false,
           emitDeclarationOnly: false,
           module: 'nodenext',
