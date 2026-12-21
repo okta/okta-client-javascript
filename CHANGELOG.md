@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [0.12.0]
 
+### `@okta/auth-foundation`
+
+### Added
+- `PlatformRegistryError` is now exported from `@okta/auth-foundation/core`.
+
 ### `@okta/spa-platform`
 
 ### Fixed

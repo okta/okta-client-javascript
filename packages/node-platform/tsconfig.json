@@ -1,0 +1,22 @@
+{
+  "extends": "@repo/typescript-config/base.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "baseUrl": "./",
+    "outDir": "./dist/types",
+    // Node.js target: omit DOM so browser-only globals (window, document, localStorage, etc) fail to type-check
+    "lib": ["ES2022"]
+  },
+  "files": [
+    "package.json"
+  ],
+  "include": [
+    "./src/**/*.js",
+    "./src/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "test",
+    "dist"
+  ]
+}

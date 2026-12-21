@@ -40,7 +40,7 @@ The Okta Client JavaScript ecosystem consists of multiple libraries, each focusi
 
 * [`@okta/spa-platform`](/api/spa-platform/) – Platform implementations and extensions for browser environments.
 * [`@okta/react-native-platform`](/api/react-native-platform/) – Platform implementations and extensions for React Native environments.
-* `@okta/nodejs-platform` - COMING SOON
+* `@okta/node-platform` - COMING SOON
 
 ## Tier 4: Framework Libraries {#tier-4}
 

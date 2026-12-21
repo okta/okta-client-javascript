@@ -7,10 +7,13 @@ import { PlatformDefaults } from 'src/platform/defaults';
 describe('PlatformRegistry', () => {
   let PlatformModule;
   let Platform: PlatformRegistry;
+  let PlatformRegistryError;
 
   beforeEach(async () => {
     PlatformModule = (await import('src/platform/Platform'));
     Platform = PlatformModule.Platform;
+    // must be imported after `jest.resetModules()` to match the class instance thrown by `Platform`
+    PlatformRegistryError = (await import('src/errors/PlatformRegistryError')).PlatformRegistryError;
   });
   
   afterEach(() => {
@@ -23,7 +26,7 @@ describe('PlatformRegistry', () => {
     });
 
     it('should throw if no default loader has been registered', () => {
-      expect(() => Platform.TimeCoordinator).toThrow(PlatformModule.PlatformRegistryError);
+      expect(() => Platform.TimeCoordinator).toThrow(PlatformRegistryError);
     });
   });
 
@@ -36,6 +39,7 @@ describe('PlatformRegistry', () => {
           OAuth2Client: expect.any(Function),
           TokenOrchestrator: expect.any(Function),
           FetchClient: expect.any(Function),
+          PlatformRegistryError: PlatformRegistryError,
         });
         expect(() => module.Platform.TimeCoordinator).not.toThrow();
         expect(() => module.Platform.DPoPSigningAuthority).not.toThrow();
@@ -50,9 +54,10 @@ describe('PlatformRegistry', () => {
           OAuth2Client: expect.any(Function),
           TokenOrchestrator: expect.any(Function),
           FetchClient: expect.any(Function),
+          PlatformRegistryError: PlatformRegistryError,
         });
-        expect(() => module.Platform.TimeCoordinator).toThrow(PlatformModule.PlatformRegistryError);
-        expect(() => module.Platform.DPoPSigningAuthority).toThrow(PlatformModule.PlatformRegistryError);
+        expect(() => module.Platform.TimeCoordinator).toThrow(module.PlatformRegistryError);
+        expect(() => module.Platform.DPoPSigningAuthority).toThrow(module.PlatformRegistryError);
 
         module.Platform.registerDefaultsLoader(() => PlatformDefaults);
 
@@ -70,8 +75,8 @@ describe('PlatformRegistry', () => {
     }
 
     it('enables the default dependency implementation to be overwritten', () => {
-      expect(() => Platform.TimeCoordinator).toThrow(PlatformModule.PlatformRegistryError);
-      expect(() => Platform.DPoPSigningAuthority).toThrow(PlatformModule.PlatformRegistryError);
+      expect(() => Platform.TimeCoordinator).toThrow(PlatformRegistryError);
+      expect(() => Platform.DPoPSigningAuthority).toThrow(PlatformRegistryError);
 
       Platform.registerDefaultsLoader(() => PlatformDefaults);
 
