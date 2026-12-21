@@ -13,3 +13,4 @@ export * from './DPoPError.ts';
 export * from './CredentialError.ts';
 export * from './TokenOrchestratorError.ts';
 export * from './NetworkError.ts';
+export * from './PlatformRegistryError.ts';

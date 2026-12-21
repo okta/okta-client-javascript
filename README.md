@@ -9,6 +9,7 @@ Auth is hard. OAuth2 can be harder — both to understand and to implement corre
 * **`@okta/oauth2-flows`** — environment-agnostic OAuth2 flow implementations (Authorization Code, Logout)
 * **`@okta/spa-platform`** — token lifecycle management, storage, and tab synchronization for browser/SPA apps
 * **`@okta/react-native-platform`** and **`@okta/react-native-webcrypto-bridge`** — React Native support, including a native WebCrypto bridge
+* **`@okta/node-platform`** — Node.js platform support (beta; currently re-exports `@okta/auth-foundation` with Node.js platform defaults)
 
 **Full API documentation and integration guides:** https://okta.github.io/okta-client-javascript
 
@@ -32,7 +33,7 @@ yarn build         # builds all SDK packages
 yarn build         # build all packages (via Turborepo)
 yarn lint          # lint all packages
 yarn test:unit     # run unit tests across all packages
-yarn test:node     # run node-environment tests (excludes *-platform packages)
+yarn test:node     # run node-environment tests (excludes browser/React Native platform packages)
 ```
 
 To work on a single package, `cd` into it under `packages/` and use its local scripts (e.g. `yarn test:watch`).

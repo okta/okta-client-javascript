@@ -37,7 +37,7 @@
  * @module Platform
  */
 
-import { AuthSdkError } from '../errors/AuthSdkError.ts';
+import { PlatformRegistryError } from '../errors/PlatformRegistryError.ts';
 import type { DPoPSigningAuthority } from '../oauth2/dpop/index.ts';
 import type { TimeCoordinator } from '../utils/TimeCoordinator.ts';
 import type { DPoPNonceCache } from '../oauth2/dpop/index.ts';
@@ -53,11 +53,6 @@ export interface PlatformDependencies {
   /** {@inheritDoc OAuth2.DPoPNonceCache} */
   DPoPNonceCache: DPoPNonceCache;
 }
-
-/**
- * Thrown when the {@link Platform} registry cannot resolve a dependency.
- */
-export class PlatformRegistryError extends AuthSdkError {}
 
 /**
  * > [!Warning]

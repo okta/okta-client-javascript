@@ -1,0 +1,15 @@
+{
+  "extends": "@repo/typescript-config/jest.json",
+  "compilerOptions": {
+    "paths": {
+      "src/*": ["../src/*"],
+    },
+  },
+  "include": [
+    "helpers/**/*.ts",
+    "spec/**/*.ts",
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

@@ -17,11 +17,15 @@ This monorepo contains three interconnected packages:
 
 ### Platform/Management Layer
 - **[@okta/spa-platform](./packages/spa-platform/claude.md)** - High-level utilities for managing token lifecycles, storage, browser tab synchronization, and making authenticated requests in browser/SPA environments.
+- **[@okta/node-platform](./packages/node-platform/README.md)** - Node.js platform library (beta). Currently re-exports `@okta/auth-foundation` and registers its default `Platform` dependencies; Node.js-specific implementations to come.
 
 ### Dependency Graph
 ```
 @okta/spa-platform
     ├─→ @okta/oauth2-flows (optional peer dependency)
+    └─→ @okta/auth-foundation
+
+@okta/node-platform
     └─→ @okta/auth-foundation
 
 @okta/oauth2-flows
@@ -38,7 +42,8 @@ okta-client-javascript/
 ├── packages/
 │   ├── auth-foundation/     # Core foundation library
 │   ├── oauth2-flows/        # OAuth2 flow implementations
-│   └── spa-platform/        # SPA platform utilities
+│   ├── spa-platform/        # SPA platform utilities
+│   └── node-platform/       # Node.js platform utilities
 ├── tooling/                 # Shared build/config packages
 │   ├── eslint-config/
 │   ├── jest-helpers/

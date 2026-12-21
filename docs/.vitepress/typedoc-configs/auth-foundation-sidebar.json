@@ -47,6 +47,10 @@
             "link": "/api/auth-foundation/Core/classes/OAuth2Error.md"
           },
           {
+            "text": "PlatformRegistryError",
+            "link": "/api/auth-foundation/Core/classes/PlatformRegistryError.md"
+          },
+          {
             "text": "TokenError",
             "link": "/api/auth-foundation/Core/classes/TokenError.md"
           },
@@ -444,10 +448,6 @@
       {
         "text": "PlatformDependencies",
         "link": "/api/auth-foundation/Platform/interfaces/PlatformDependencies.md"
-      },
-      {
-        "text": "PlatformRegistryError",
-        "link": "/api/auth-foundation/Platform/classes/PlatformRegistryError.md"
       }
     ]
   },
