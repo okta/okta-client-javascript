@@ -4,7 +4,7 @@
  */
 
 import type { JWK, JWKS } from '../jwt/index.ts';
-import type { ConfigurationParams } from '../oauth2/configuration.ts';
+import type { ConfigurationParams, ConfidentialClientParams } from '../oauth2/configuration.ts';
 // moved to separate file because it's so large
 import type { OpenIdConfiguration } from './openid.ts';
 
@@ -78,7 +78,7 @@ export function isJWKS (input: unknown): input is JWKS {
   return false;
 }
 
-export type { ConfigurationParams };
+export type { ConfigurationParams, ConfidentialClientParams };
 
 /**
  * Parameters needed to define an OAuth2 flow
@@ -112,11 +112,23 @@ export type TokenType = 'Bearer' | 'DPoP' | 'N_A';    // N_A is returned in inte
 
 /**
  * Possible values of {@link OAuth2.Configuration.authentication} property.
- * Determines how the {@link OAuth2Client} will sign OAuth2 requests
- * 
+ * Determines how the {@link OAuth2Client} authenticates with the authorization server.
+ * Values match the OpenID Connect `token_endpoint_auth_method` client metadata
+ *
+ * * `'none'` - public client (default)
+ * * `'client_secret_basic'` - confidential client, secret sent via HTTP Basic authentication
+ * * `'client_secret_post'` - confidential client, secret sent in the request body
+ *
+ * @remarks
+ * Confidential client methods (`client_secret_*`) are only supported by `@okta/node-platform`
+ *
+ * @see
+ * * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3 | RFC 6749: Client Authentication}
+ * * {@link https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication | OIDC 1.0 - Client Authentication}
+ *
  * @group Types
  */
-export type ClientAuthentication = 'none';
+export type ClientAuthentication = 'none' | 'client_secret_basic' | 'client_secret_post';
 
 // TODO: revisit (name, location)
 export interface APIClientConfiguration {

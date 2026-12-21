@@ -36,8 +36,9 @@ import {
   DefaultTokenHashValidator,
   TokenHashValidator
 } from '../jwt/index.ts';
-import { APIClient, APIRequest } from '../http/index.ts';
+import { APIClient, APIRequest, type OAuth2Request } from '../http/index.ts';
 import { Configuration as ConfigurationConstructor, type ConfigurationParams } from './configuration.ts';
+import { applyClientAuthentication, aliasClientSecret } from './clientAuthentication.ts';
 import { TokenInit, Token } from '../Token.ts';
 import { UserInfo } from './requests/UserInfo.ts';
 import { PromiseQueue } from '../utils/PromiseQueue.ts';
@@ -216,13 +217,30 @@ export class OAuth2Client<E extends OAuth2Client.Events = OAuth2Client.Events> e
     return jwks.keys;
   }
 
+  /**
+   * @internal
+   * Applies client authentication (for confidential clients) to an authorization server request, then
+   * prepares it to be sent. No client authentication is applied for public clients (`authentication: 'none'`)
+   *
+   * @remarks
+   * Client authentication is applied before DPoP signing; the DPoP proof only covers `htm`/`htu`.
+   *
+   * Intentionally NOT `async`: when client authentication is synchronous (`'none'` and all built-in methods) the request
+   * is prepared synchronously, so errors thrown by {@link OAuth2Request.prepare} (e.g. a missing endpoint) are thrown
+   * synchronously, preserving error precedence in callers which run requests concurrently (e.g. `exchange`)
+   */
+  protected prepareAuthenticatedRequest (request: OAuth2Request, context: object = {}): APIRequest | Promise<APIRequest> {
+    const pending = applyClientAuthentication(this.configuration, request);
+    return pending ? pending.then(() => request.prepare(context)) : request.prepare(context);
+  }
+
   /** @internal */
   protected async sendTokenRequest (
     tokenRequest: Token.TokenRequest,
     requestContext: OAuth2Client.TokenRequestContext = {}
   ): Promise<Token | OAuth2ErrorResponse> {
     const { dpopPairId } = requestContext;
-    const request = tokenRequest.prepare({ dpopPairId });
+    const request = await this.prepareAuthenticatedRequest(tokenRequest, { dpopPairId });
 
     const { acrValues, maxAge } = tokenRequest;
 
@@ -256,6 +274,10 @@ export class OAuth2Client<E extends OAuth2Client.Events = OAuth2Client.Events> e
         return json;
       }
     }
+
+    // `Token.Context.issuer` is the issuer from the discovery document, which may differ from the configured issuer URL.
+    // Remember a confidential client's secret under that issuer too, so clients re-created from the context can find it
+    aliasClientSecret(this.configuration, tokenRequest.openIdConfiguration.issuer);
 
     const tokenContext: Token.Context = {
       issuer: tokenRequest.openIdConfiguration.issuer,
@@ -537,18 +559,18 @@ export class OAuth2Client<E extends OAuth2Client.Events = OAuth2Client.Events> e
     }
 
     const openIdConfiguration = await this.openIdConfiguration();
-    const request = new Token.RevokeRequest({
+    const request = await this.prepareAuthenticatedRequest(new Token.RevokeRequest({
       openIdConfiguration,
       token: tokenString,
       hint,
-      clientConfiguration: this.configuration,
-      clientAuthentication: this.configuration.authentication
-    }).prepare();
+      clientConfiguration: this.configuration
+    }));
 
     const response = await this.send(request);
 
     if (!response.ok) {
-      const json = await this.send(request);
+      // error responses are JSON (RFC 7009 §2.2.1); tolerate a non-JSON body rather than throwing a parse error
+      const json = await response.json().catch(() => null);
       if (isOAuth2ErrorResponse(json)) {
         return json;
       }
@@ -581,13 +603,12 @@ export class OAuth2Client<E extends OAuth2Client.Events = OAuth2Client.Events> e
    */
   public async introspect (token: Token, kind: Token.Kind): Promise<Token.IntrospectResponse | OAuth2ErrorResponse> {
     const openIdConfiguration = await this.openIdConfiguration();
-    const request = new Token.IntrospectRequest({
+    const request = await this.prepareAuthenticatedRequest(new Token.IntrospectRequest({
       openIdConfiguration,
       token,
       type: kind,
-      clientConfiguration: this.configuration,
-      clientAuthentication: this.configuration.authentication
-    }).prepare();
+      clientConfiguration: this.configuration
+    }));
 
     const response = await this.send(request);
     const json = await response.json();

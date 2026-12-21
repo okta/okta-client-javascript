@@ -18,15 +18,15 @@ export abstract class OAuth2Request {
   body: URLSearchParams = new URLSearchParams();
   /** Reference to the OAuth2 Metadata document from the authorization server */
   openIdConfiguration: OpenIdConfiguration;
-  /** Configuration of the {@link OAuth2Client} being used to send the request */
+  /**
+   * Configuration of the {@link OAuth2Client} being used to send the request.
+   * Client authentication (for confidential clients) is applied by the {@link OAuth2Client} before the request is sent
+   */
   clientConfiguration: OAuth2Client.Configuration;
-  /** Authentication setting for the authorization server. Only relevant to Confidental Clients */
-  clientAuthentication: any;   // TODO:
 
   constructor (params: OAuth2Request.RequestParams) {
     this.openIdConfiguration = params.openIdConfiguration;
     this.clientConfiguration = params.clientConfiguration;
-    this.clientAuthentication = params.clientAuthentication;
   }
 
   /** Returns the URL of the request */
@@ -54,7 +54,5 @@ export namespace OAuth2Request {
     openIdConfiguration: OpenIdConfiguration;
     /** Configuration of the {@link OAuth2Client} being used to send the request */
     clientConfiguration: OAuth2Client.Configuration;
-    /** Authentication setting for the authorization server. Only relevant to Confidental Clients */
-    clientAuthentication?: any;   // TODO:
   }
 }

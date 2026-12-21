@@ -8,6 +8,7 @@ import type { Credential } from './Credential.ts';
 import { EventEmitter } from '../utils/EventEmitter.ts';
 import { OAuth2Client } from '../oauth2/client.ts';
 import { ConfigurationParams } from '../types/index.ts';
+import { ignoreUndefineds } from '../utils/ignoreUndefineds.ts';
 
 
 export type CredentialDataSourceEvents = {
@@ -76,7 +77,16 @@ export class DefaultCredentialDataSource implements CredentialDataSource {
   protected createCredential (token: Token, metadata?: Token.Metadata) {
     const { issuer, clientId, scopes, dpopPairId, clientSettings } = token.context;
     const dpop = token.tokenType === 'DPoP' && !!dpopPairId;
-    const client = this.createOAuth2Client({ baseURL: issuer, clientId, scopes, dpop, ...(clientSettings ?? {}) });
+    // only forward known client options. `clientSettings` may be read from storage, so it must not be able to
+    // override `baseURL`/`clientId` or inject credentials (confidential client secrets are resolved by `Configuration`)
+    const { authentication, allowHTTP, syncClockWithAuthorizationServer } = clientSettings ?? {};
+    const client = this.createOAuth2Client({
+      baseURL: issuer,
+      clientId,
+      scopes,
+      dpop,
+      ...ignoreUndefineds({ authentication, allowHTTP, syncClockWithAuthorizationServer })
+    });
 
     return new this.CredentialConstructor(token, client, metadata);
   }

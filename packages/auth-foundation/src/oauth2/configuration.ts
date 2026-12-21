@@ -13,6 +13,12 @@ import type {
 } from '../types/index.ts';
 import { APIClient } from '../http/index.ts';
 import { buildURL, hasSameValues, validateURL } from '../utils/index.ts';
+import {
+  isClientAuthenticationSupported,
+  unsupportedClientAuthenticationMessage,
+  lookupClientSecret,
+  storeClientSecret
+} from './clientAuthentication.ts';
 
 
 /** @internal */
@@ -32,11 +38,33 @@ export type OAuth2ClientOptions = {
 };
 
 /**
+ * Credentials for confidential clients
+ *
+ * @remarks
+ * Only supported by `@okta/node-platform`. Client secrets must never be shipped to browsers or mobile devices.
+ *
+ * Credentials are never serialized: they are excluded from {@link Configuration.toJSON}, {@link Configuration.getOptions}
+ * and {@link Token.Context}
+ *
+ * @group OAuth2Client
+ */
+export type ConfidentialClientParams = {
+  /**
+   * The `client_secret` issued by the authorization server. Providing a secret makes the client confidential
+   * (defaults {@link Configuration.authentication} to `'client_secret_basic'`)
+   *
+   * @see
+   * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3.1 | RFC 6749: Client Password}
+   */
+  clientSecret?: string;
+};
+
+/**
  * Options to provide to {@link Configuration} at instantiation
  * @group OAuth2Client
  * @interface
  */
-export type ConfigurationParams = OAuth2ClientConfigurations & OAuth2ClientOptions;
+export type ConfigurationParams = OAuth2ClientConfigurations & OAuth2ClientOptions & ConfidentialClientParams;
 
 /**
  * Options to customize the behavior of a {@link OAuth2Client} instance
@@ -81,12 +109,13 @@ export class Configuration extends APIClient.Configuration implements APIClientC
    */
   public scopes: string;
   /**
-   * Enum for possible authentication stratgies for authorization server requests. Defaults to `none` (aka public client)
-   * 
+   * Enum for possible authentication stratgies for authorization server requests. Defaults to `none` (aka public client),
+   * or `client_secret_basic` when a {@link ConfidentialClientParams.clientSecret | clientSecret} is provided
+   *
    * @see
    * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3 | RFC 6749: Client Authentication}
    */
-  public authentication: ClientAuthentication = 'none';
+  public readonly authentication: ClientAuthentication;
   /**
    * When `true`, issuer and other .well-known endpoints can be HTTP. Defaults to `false`
    */
@@ -134,7 +163,6 @@ export class Configuration extends APIClient.Configuration implements APIClientC
       discoveryURL,
       clientId,
       scopes,
-      authentication,
       dpop,
       allowHTTP,
       syncClockWithAuthorizationServer
@@ -143,6 +171,9 @@ export class Configuration extends APIClient.Configuration implements APIClientC
     if (!validateURL(url, allowHTTP)) {
       throw new TypeError('Invalid baseURL');
     }
+
+    const authentication = Configuration.resolveAuthentication(params);
+    const clientSecret = Configuration.resolveClientSecret(authentication, params, url);
 
     super({ dpop });
     this.issuer = new URL(url);
@@ -154,6 +185,73 @@ export class Configuration extends APIClient.Configuration implements APIClientC
     this.authentication = authentication;
     this.allowHTTP = allowHTTP;
     this.syncClockWithAuthorizationServer = syncClockWithAuthorizationServer;
+
+    if (clientSecret) {
+      // never stored on the instance, so it can't be serialized (see `clientAuthentication.ts`)
+      storeClientSecret(this, clientSecret);
+    }
+  }
+
+  /**
+   * @internal
+   * Determines the client authentication method. When not provided, defaults to `client_secret_basic` if a
+   * `clientSecret` is provided (unless `DefaultOptions.authentication` is a confidential method), otherwise
+   * `DefaultOptions.authentication`
+   *
+   * NOTE: reads `params.authentication` directly (rather than the `DefaultOptions` spread), so an explicit
+   * `undefined` doesn't prevent the default from being applied
+   */
+  private static resolveAuthentication (params: ConfigurationParams): ClientAuthentication {
+    const defaultMethod = Configuration.DefaultOptions.authentication;
+    const authentication = params.authentication ?? (
+      params.clientSecret && defaultMethod === 'none' ? 'client_secret_basic' : defaultMethod
+    );
+
+    if (!isClientAuthenticationSupported(authentication)) {
+      throw new TypeError(unsupportedClientAuthenticationMessage(authentication));
+    }
+
+    return authentication;
+  }
+
+  /**
+   * @internal
+   * Validates and returns the `clientSecret` required by the client authentication method. When no secret is
+   * provided, a secret previously provided for the same issuer and client id is used (for example, when a client
+   * is re-created from a stored {@link Token.Context})
+   *
+   * NOTE: error messages must NEVER include the secret value
+   */
+  private static resolveClientSecret (
+    authentication: ClientAuthentication,
+    params: ConfigurationParams,
+    url: string | URL
+  ): string | undefined {
+    const { clientId, clientSecret } = params;
+
+    if (clientSecret !== undefined && typeof clientSecret !== 'string') {
+      throw new TypeError('Invalid clientSecret');
+    }
+
+    if (authentication === 'none') {
+      if (clientSecret) {
+        throw new TypeError(
+          'A clientSecret was provided, but authentication is "none". ' +
+          'Provide a confidential client authentication method (e.g. "client_secret_basic")'
+        );
+      }
+      return undefined;
+    }
+
+    const resolved = clientSecret || lookupClientSecret(url, clientId);
+    if (!resolved) {
+      throw new TypeError(
+        `Client authentication method "${authentication}" requires a clientSecret. ` +
+        `No clientSecret was provided or previously registered for client "${clientId}" (issuer: ${url})`
+      );
+    }
+
+    return resolved;
   }
 
   /**
