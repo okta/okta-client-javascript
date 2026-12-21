@@ -11,14 +11,8 @@ import type {
   OAuth2Params,
   DiscrimUnion
 } from '../types/index.ts';
-import { APIClient } from '../http/index.ts';
+import { APIClient, type OAuth2Request } from '../http/index.ts';
 import { buildURL, hasSameValues, validateURL } from '../utils/index.ts';
-import {
-  isClientAuthenticationSupported,
-  unsupportedClientAuthenticationMessage,
-  lookupClientSecret,
-  storeClientSecret
-} from './clientAuthentication.ts';
 
 
 /** @internal */
@@ -41,23 +35,38 @@ export type OAuth2ClientOptions = {
  * Credentials for confidential clients
  *
  * @remarks
- * Only supported by `@okta/node-platform`. Client secrets must never be shipped to browsers or mobile devices.
+ * Intentionally empty. `@okta/node-platform` extends this interface (via module augmentation) with `clientSecret`,
+ * so client secrets are only available in the TypeScript types of server-side (Node.js) programs. Client secrets
+ * must never be shipped to browsers or mobile devices.
  *
  * Credentials are never serialized: they are excluded from {@link Configuration.toJSON}, {@link Configuration.getOptions}
  * and {@link Token.Context}
  *
+ * @see
+ * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3.1 | RFC 6749: Client Password}
+ *
  * @group OAuth2Client
  */
-export type ConfidentialClientParams = {
-  /**
-   * The `client_secret` issued by the authorization server. Providing a secret makes the client confidential
-   * (defaults {@link Configuration.authentication} to `'client_secret_basic'`)
-   *
-   * @see
-   * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3.1 | RFC 6749: Client Password}
-   */
-  clientSecret?: string;
-};
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- augmented by @okta/node-platform
+export interface ConfidentialClientParams {}
+
+/** Shape of {@link ConfidentialClientParams} once augmented by `@okta/node-platform` (read internally only) */
+type ClientSecretParams = { clientSecret?: string };
+
+/**
+ * Client secrets remembered by `clientId`, so a client re-created from a stored {@link Token.Context} (which never
+ * contains the secret) can resolve it. Keyed by `clientId` alone since a client secret belongs to the client (app),
+ * not the authorization server. Last write wins (e.g. secret rotation)
+ */
+const clientSecrets: Map<string, string> = new Map();
+
+/**
+ * Encodes a value via `application/x-www-form-urlencoded`, as required by RFC 6749 §2.3.1.
+ * The output is always ASCII, therefore safe to pass to `btoa` even when the input contains non-Latin1 characters
+ */
+function formEncode (value: string): string {
+  return new URLSearchParams({ v: value }).toString().slice(2);
+}
 
 /**
  * Options to provide to {@link Configuration} at instantiation
@@ -110,12 +119,14 @@ export class Configuration extends APIClient.Configuration implements APIClientC
   public scopes: string;
   /**
    * Enum for possible authentication stratgies for authorization server requests. Defaults to `none` (aka public client),
-   * or `client_secret_basic` when a {@link ConfidentialClientParams.clientSecret | clientSecret} is provided
+   * or `client_secret_basic` when a `clientSecret` is provided (see {@link ConfidentialClientParams})
    *
    * @see
    * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3 | RFC 6749: Client Authentication}
    */
   public readonly authentication: ClientAuthentication;
+  /** ES private, so it's never serialized (`toJSON`, `getOptions`, `Token.Context`) or shown by `util.inspect` */
+  #clientSecret?: string;
   /**
    * When `true`, issuer and other .well-known endpoints can be HTTP. Defaults to `false`
    */
@@ -173,7 +184,7 @@ export class Configuration extends APIClient.Configuration implements APIClientC
     }
 
     const authentication = Configuration.resolveAuthentication(params);
-    const clientSecret = Configuration.resolveClientSecret(authentication, params, url);
+    const clientSecret = Configuration.resolveClientSecret(authentication, params);
 
     super({ dpop });
     this.issuer = new URL(url);
@@ -187,8 +198,8 @@ export class Configuration extends APIClient.Configuration implements APIClientC
     this.syncClockWithAuthorizationServer = syncClockWithAuthorizationServer;
 
     if (clientSecret) {
-      // never stored on the instance, so it can't be serialized (see `clientAuthentication.ts`)
-      storeClientSecret(this, clientSecret);
+      this.#clientSecret = clientSecret;
+      clientSecrets.set(clientId, clientSecret);
     }
   }
 
@@ -202,32 +213,26 @@ export class Configuration extends APIClient.Configuration implements APIClientC
    * `undefined` doesn't prevent the default from being applied
    */
   private static resolveAuthentication (params: ConfigurationParams): ClientAuthentication {
+    const { clientSecret } = params as ConfigurationParams & ClientSecretParams;
     const defaultMethod = Configuration.DefaultOptions.authentication;
-    const authentication = params.authentication ?? (
-      params.clientSecret && defaultMethod === 'none' ? 'client_secret_basic' : defaultMethod
+    return params.authentication ?? (
+      clientSecret && defaultMethod === 'none' ? 'client_secret_basic' : defaultMethod
     );
-
-    if (!isClientAuthenticationSupported(authentication)) {
-      throw new TypeError(unsupportedClientAuthenticationMessage(authentication));
-    }
-
-    return authentication;
   }
 
   /**
    * @internal
    * Validates and returns the `clientSecret` required by the client authentication method. When no secret is
-   * provided, a secret previously provided for the same issuer and client id is used (for example, when a client
-   * is re-created from a stored {@link Token.Context})
+   * provided, a secret previously provided for the same client id is used (for example, when a client is
+   * re-created from a stored {@link Token.Context})
    *
    * NOTE: error messages must NEVER include the secret value
    */
   private static resolveClientSecret (
     authentication: ClientAuthentication,
-    params: ConfigurationParams,
-    url: string | URL
+    params: ConfigurationParams
   ): string | undefined {
-    const { clientId, clientSecret } = params;
+    const { clientId, clientSecret } = params as ConfigurationParams & ClientSecretParams;
 
     if (clientSecret !== undefined && typeof clientSecret !== 'string') {
       throw new TypeError('Invalid clientSecret');
@@ -243,15 +248,53 @@ export class Configuration extends APIClient.Configuration implements APIClientC
       return undefined;
     }
 
-    const resolved = clientSecret || lookupClientSecret(url, clientId);
+    const resolved = clientSecret || clientSecrets.get(clientId);
     if (!resolved) {
       throw new TypeError(
         `Client authentication method "${authentication}" requires a clientSecret. ` +
-        `No clientSecret was provided or previously registered for client "${clientId}" (issuer: ${url})`
+        `No clientSecret was provided or previously provided for client "${clientId}"`
       );
     }
 
     return resolved;
+  }
+
+  /**
+   * @internal
+   * Applies client authentication to an authorization server request (token, revoke, introspect), before it is prepared.
+   * No-op for public clients (`'none'`)
+   *
+   * @remarks
+   * Credentials are applied after all other request parameters, so they cannot be overridden
+   *
+   * @see
+   * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3.1 | RFC 6749: Client Password}
+   */
+  authenticateRequest (request: OAuth2Request): void {
+    const { authentication, clientId } = this;
+    const clientSecret = this.#clientSecret;
+
+    if (authentication === 'none') {
+      return;
+    }
+
+    if (!clientSecret) {
+      throw new TypeError(`Client authentication method "${authentication}" requires a clientSecret`);
+    }
+
+    switch (authentication) {
+      case 'client_secret_basic':
+        request.headers.set('authorization', `Basic ${btoa(`${formEncode(clientId)}:${formEncode(clientSecret)}`)}`);
+        break;
+      case 'client_secret_post':
+        // clients MUST NOT use more than one authentication method in each request (RFC 6749 §2.3)
+        request.headers.delete('authorization');
+        request.body.set('client_id', clientId);
+        request.body.set('client_secret', clientSecret);
+        break;
+      default:
+        throw new TypeError(`Unsupported client authentication method "${authentication}"`);
+    }
   }
 
   /**

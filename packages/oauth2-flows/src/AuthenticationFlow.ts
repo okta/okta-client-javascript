@@ -3,7 +3,7 @@
  */
 
 import { EventEmitter, Emitter, AuthSdkError } from '@okta/auth-foundation/core';
-import type { ClientAuthentication, ConfidentialClientParams } from '@okta/auth-foundation/core';
+import type { ConfidentialClientParams } from '@okta/auth-foundation/core';
 
 
 /**
@@ -127,10 +127,14 @@ export abstract class AuthenticationFlow<E extends AuthenticationFlowEvents = Au
 export namespace AuthenticationFlow {
   /**
    * Options common to every {@link AuthenticationFlow} implementation
-   * 
+   *
+   * @remarks
+   * Extends {@link AuthFoundation!OAuth2.ConfidentialClientParams | ConfidentialClientParams}, which `@okta/node-platform`
+   * augments with confidential client options (`clientSecret`, `authentication`)
+   *
    * @see {@link AuthFoundation!OAuth2.OAuth2Client.Configuration.ConfigurationParams | OAuth2Client.ConfigurationParams}
    */
-  export interface Options {
+  export interface Options extends ConfidentialClientParams {
     /** The Authorization Server's base URL */
     issuer: string | URL;
     /** The `client_id` registered with the {@link Options.issuer | issuer} */
@@ -139,20 +143,5 @@ export namespace AuthenticationFlow {
     scopes: string | string[];
     /** Whether the flow's underlying {@link AuthFoundation!OAuth2.OAuth2Client | OAuth2Client} should request DPoP-bound tokens */
     dpop?: boolean;
-    /**
-     * Client authentication method. Defaults to `'none'` (public client), or `'client_secret_basic'` when a
-     * {@link Options.clientSecret | clientSecret} is provided
-     *
-     * @remarks
-     * Confidential client methods are only supported by `@okta/node-platform`
-     */
-    authentication?: ClientAuthentication;
-    /**
-     * The `client_secret` of a confidential client
-     *
-     * @remarks
-     * Only supported by `@okta/node-platform`. Client secrets must never be shipped to browsers or mobile devices
-     */
-    clientSecret?: ConfidentialClientParams['clientSecret'];
   }
 }

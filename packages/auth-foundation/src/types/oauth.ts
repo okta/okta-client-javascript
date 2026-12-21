@@ -120,7 +120,7 @@ export type TokenType = 'Bearer' | 'DPoP' | 'N_A';    // N_A is returned in inte
  * * `'client_secret_post'` - confidential client, secret sent in the request body
  *
  * @remarks
- * Confidential client methods (`client_secret_*`) are only supported by `@okta/node-platform`
+ * Confidential client methods (`client_secret_*`) require a `clientSecret`, which is only available via `@okta/node-platform`
  *
  * @see
  * * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3 | RFC 6749: Client Authentication}

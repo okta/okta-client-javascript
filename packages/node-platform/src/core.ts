@@ -10,12 +10,8 @@
 
 // MARK - Update UA
 
-import {
-  addEnv,
-  registerClientAuthenticators,
-  clientSecretBasic,
-  clientSecretPost
-} from '@okta/auth-foundation/internal';
+import type { ClientAuthentication } from '@okta/auth-foundation/core';
+import { addEnv } from '@okta/auth-foundation/internal';
 
 // defined in rollup.config.mjs and jest.config.js
 declare const __PKG_NAME__: string;
@@ -24,11 +20,28 @@ declare const __PKG_VERSION__: string;
 addEnv(`${__PKG_NAME__}/${__PKG_VERSION__}`);
 
 // MARK - Enable confidential clients
-// Node.js (server-side) environments can safely hold client credentials. Browser and mobile platforms never
-// register these, so confidential client configurations are rejected there.
-// Registered in `core` (not `index`) since this is a platform capability, not a default `Platform` dependency
+// Node.js (server-side) environments can safely hold client credentials, so `clientSecret` is added to the
+// `@okta/auth-foundation` types (`OAuth2Client` configuration and `@okta/oauth2-flows` options) for any program which
+// imports `@okta/node-platform`. Browser and mobile platforms don't augment these types, so `clientSecret` is a type
+// error there. NOTE: type-level only, there is no runtime enforcement
 
-registerClientAuthenticators(clientSecretBasic, clientSecretPost);
+declare module '@okta/auth-foundation/core' {
+  interface ConfidentialClientParams {
+    /**
+     * The `client_secret` issued by the authorization server. Providing a secret makes the client confidential
+     * (defaults `authentication` to `'client_secret_basic'`)
+     *
+     * @see
+     * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3.1 | RFC 6749: Client Password}
+     */
+    clientSecret?: string;
+    /**
+     * Client authentication method. Defaults to `'none'` (public client), or `'client_secret_basic'` when a
+     * `clientSecret` is provided
+     */
+    authentication?: ClientAuthentication;
+  }
+}
 
 // MARK - Re-export auth-foundation
 
