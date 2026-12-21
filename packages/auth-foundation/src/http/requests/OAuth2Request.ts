@@ -18,11 +18,14 @@ export abstract class OAuth2Request {
   body: URLSearchParams = new URLSearchParams();
   /** Reference to the OAuth2 Metadata document from the authorization server */
   openIdConfiguration: OpenIdConfiguration;
-  /**
-   * Configuration of the {@link OAuth2Client} being used to send the request.
-   * Client authentication (for confidential clients) is applied by the {@link OAuth2Client} before the request is sent
-   */
+  /** Configuration of the {@link OAuth2Client} being used to send the request */
   clientConfiguration: OAuth2Client.Configuration;
+  /**
+   * When `true`, the request is signed with the client's credentials (confidential clients only) when it's
+   * {@link OAuth2Request.prepare | prepared}. Enabled for authorization server endpoints which authenticate
+   * clients (token, revocation, introspection)
+   */
+  protected readonly requiresClientAuthentication: boolean = false;
 
   constructor (params: OAuth2Request.RequestParams) {
     this.openIdConfiguration = params.openIdConfiguration;
@@ -34,6 +37,12 @@ export abstract class OAuth2Request {
 
   public prepare (context: object = {}): APIRequest {
     const url = new URL(this.url);
+
+    if (this.requiresClientAuthentication) {
+      // no-op for public clients. Applied after all other parameters are set, so they can't override client credentials
+      this.clientConfiguration.authenticateRequest(this);
+    }
+
     return new APIRequest(url, {
       method: 'POST',
       // calling `.toString()` is required for RN. The default impl of `URLSearchParams` in RN doesn't

@@ -261,11 +261,8 @@ export class Configuration extends APIClient.Configuration implements APIClientC
 
   /**
    * @internal
-   * Applies client authentication to an authorization server request (token, revoke, introspect), before it is prepared.
-   * No-op for public clients (`'none'`)
-   *
-   * @remarks
-   * Credentials are applied after all other request parameters, so they cannot be overridden
+   * Signs an authorization server request (token, revoke, introspect) with the client's credentials. Called by
+   * {@link OAuth2Request.prepare}. No-op for public clients (`'none'`)
    *
    * @see
    * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3.1 | RFC 6749: Client Password}

@@ -426,6 +426,8 @@ export namespace Token {
 
   /** @internal */
   export class TokenRequest extends OAuth2Request {
+    /** Authenticates the client (confidential clients only) when prepared */
+    protected readonly requiresClientAuthentication = true;
     grantType: GrantType;
     acrValues?: AcrValues;
     maxAge?: TimeInterval;
@@ -497,6 +499,9 @@ export namespace Token {
 
   /** @internal */
   export class RevokeRequest extends OAuth2Request {
+    /** Authenticates the client (confidential clients only) when prepared */
+    protected readonly requiresClientAuthentication = true;
+
     constructor (params: RevokeRequestParams) {
       const { openIdConfiguration, clientConfiguration } = params;
       super({ openIdConfiguration, clientConfiguration });
@@ -530,6 +535,9 @@ export namespace Token {
 
   /** @internal */
   export class IntrospectRequest extends OAuth2Request {
+    /** Authenticates the client (confidential clients only) when prepared */
+    protected readonly requiresClientAuthentication = true;
+
     constructor (params: IntrospectRequestParams) {
       const { openIdConfiguration, clientConfiguration, token } = params;
       super({ openIdConfiguration, clientConfiguration });
