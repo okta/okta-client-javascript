@@ -83,14 +83,6 @@ export type { ConfigurationParams };
 /**
  * Parameters needed to define an OAuth2 flow
  *
- * @remarks
- * `@okta/node-platform` extends this interface (via module augmentation) with confidential client parameters
- * (`clientSecret`, `authentication`), so client secrets are only available in the TypeScript types of server-side
- * (Node.js) programs. Client secrets must never be shipped to browsers or mobile devices.
- *
- * Because of this, values of this type may contain credentials and must NEVER be persisted, broadcast or otherwise
- * serialized
- *
  * @group Types
  */
 export interface OAuth2Params {

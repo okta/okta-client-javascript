@@ -222,7 +222,7 @@ export class OAuth2Client<E extends OAuth2Client.Events = OAuth2Client.Events> e
     requestContext: OAuth2Client.TokenRequestContext = {}
   ): Promise<Token | OAuth2ErrorResponse> {
     const { dpopPairId } = requestContext;
-    const request = tokenRequest.prepare({ dpopPairId });
+    const request = await tokenRequest.prepare({ dpopPairId });
 
     const { acrValues, maxAge } = tokenRequest;
 
@@ -537,7 +537,7 @@ export class OAuth2Client<E extends OAuth2Client.Events = OAuth2Client.Events> e
     }
 
     const openIdConfiguration = await this.openIdConfiguration();
-    const request = new Token.RevokeRequest({
+    const request = await new Token.RevokeRequest({
       openIdConfiguration,
       token: tokenString,
       hint,
@@ -581,7 +581,7 @@ export class OAuth2Client<E extends OAuth2Client.Events = OAuth2Client.Events> e
    */
   public async introspect (token: Token, kind: Token.Kind): Promise<Token.IntrospectResponse | OAuth2ErrorResponse> {
     const openIdConfiguration = await this.openIdConfiguration();
-    const request = new Token.IntrospectRequest({
+    const request = await new Token.IntrospectRequest({
       openIdConfiguration,
       token,
       type: kind,
@@ -609,7 +609,7 @@ export class OAuth2Client<E extends OAuth2Client.Events = OAuth2Client.Events> e
    */
   public async userInfo (token: Token): Promise<UserInfo | OAuth2ErrorResponse> {
     const openIdConfiguration = await this.openIdConfiguration();
-    const request = new UserInfo.Request({
+    const request = await new UserInfo.Request({
       openIdConfiguration,
       clientConfiguration: this.configuration,
       token

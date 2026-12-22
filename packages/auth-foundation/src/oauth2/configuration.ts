@@ -11,7 +11,7 @@ import type {
   OAuth2Params,
   DiscrimUnion
 } from '../types/index.ts';
-import { APIClient, type OAuth2Request } from '../http/index.ts';
+import { APIClient } from '../http/index.ts';
 import { buildURL, hasSameValues, validateURL } from '../utils/index.ts';
 
 
@@ -43,14 +43,6 @@ type ClientSecretParams = { clientSecret?: string };
  * not the authorization server. Last write wins (e.g. secret rotation)
  */
 const clientSecrets: Map<string, string> = new Map();
-
-/**
- * Encodes a value via `application/x-www-form-urlencoded`, as required by RFC 6749 §2.3.1.
- * The output is always ASCII, therefore safe to pass to `btoa` even when the input contains non-Latin1 characters
- */
-function formEncode (value: string): string {
-  return new URLSearchParams({ v: value }).toString().slice(2);
-}
 
 /**
  * Options to provide to {@link Configuration} at instantiation
@@ -245,37 +237,15 @@ export class Configuration extends APIClient.Configuration implements APIClientC
 
   /**
    * @internal
-   * Signs an authorization server request (token, revoke, introspect) with the client's credentials. Called by
-   * {@link OAuth2Request.prepare}. No-op for public clients (`'none'`)
+   * The resolved `clientSecret` of a confidential client, read by {@link OAuth2Request.authorize} to authenticate
+   * requests. `undefined` for public clients
    *
-   * @see
-   * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3.1 | RFC 6749: Client Password}
+   * @remarks
+   * Defined on the prototype (backed by an ES private field), so it's not an own property and therefore not
+   * included in `JSON.stringify`, object spreads, `structuredClone` or `util.inspect` output
    */
-  authenticateRequest (request: OAuth2Request): void {
-    const { authentication, clientId } = this;
-    const clientSecret = this.#clientSecret;
-
-    if (authentication === 'none') {
-      return;
-    }
-
-    if (!clientSecret) {
-      throw new TypeError(`Client authentication method "${authentication}" requires a clientSecret`);
-    }
-
-    switch (authentication) {
-      case 'client_secret_basic':
-        request.headers.set('authorization', `Basic ${btoa(`${formEncode(clientId)}:${formEncode(clientSecret)}`)}`);
-        break;
-      case 'client_secret_post':
-        // clients MUST NOT use more than one authentication method in each request (RFC 6749 §2.3)
-        request.headers.delete('authorization');
-        request.body.set('client_id', clientId);
-        request.body.set('client_secret', clientSecret);
-        break;
-      default:
-        throw new TypeError(`Unsupported client authentication method "${authentication}"`);
-    }
+  get clientSecret (): string | undefined {
+    return this.#clientSecret;
   }
 
   /**
