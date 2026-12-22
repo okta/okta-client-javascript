@@ -4,7 +4,7 @@
  */
 
 import type { JWK, JWKS } from '../jwt/index.ts';
-import type { ConfigurationParams, ConfidentialClientParams } from '../oauth2/configuration.ts';
+import type { ConfigurationParams } from '../oauth2/configuration.ts';
 // moved to separate file because it's so large
 import type { OpenIdConfiguration } from './openid.ts';
 
@@ -78,19 +78,31 @@ export function isJWKS (input: unknown): input is JWKS {
   return false;
 }
 
-export type { ConfigurationParams, ConfidentialClientParams };
+export type { ConfigurationParams };
 
 /**
  * Parameters needed to define an OAuth2 flow
  *
+ * @remarks
+ * `@okta/node-platform` extends this interface (via module augmentation) with confidential client parameters
+ * (`clientSecret`, `authentication`), so client secrets are only available in the TypeScript types of server-side
+ * (Node.js) programs. Client secrets must never be shipped to browsers or mobile devices.
+ *
+ * Because of this, values of this type may contain credentials and must NEVER be persisted, broadcast or otherwise
+ * serialized
+ *
  * @group Types
  */
-export type OAuth2Params = {
+export interface OAuth2Params {
+  /** The Authorization Server's base URL */
   issuer: string | URL;
+  /** The `client_id` registered with the {@link OAuth2Params.issuer | issuer} */
   clientId: string;
+  /** Scopes to request, either space-delimited or as an array of individual scope strings */
   scopes: string | string[];
+  /** Whether the {@link OAuth2Client} should request DPoP-bound tokens */
   dpop?: boolean;
-};
+}
 
 /**
  * Possible values of `grant_type` for a `/token` request

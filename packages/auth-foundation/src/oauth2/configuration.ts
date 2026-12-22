@@ -32,25 +32,9 @@ export type OAuth2ClientOptions = {
 };
 
 /**
- * Credentials for confidential clients
- *
- * @remarks
- * Intentionally empty. `@okta/node-platform` extends this interface (via module augmentation) with `clientSecret`,
- * so client secrets are only available in the TypeScript types of server-side (Node.js) programs. Client secrets
- * must never be shipped to browsers or mobile devices.
- *
- * Credentials are never serialized: they are excluded from {@link Configuration.toJSON}, {@link Configuration.getOptions}
- * and {@link Token.Context}
- *
- * @see
- * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3.1 | RFC 6749: Client Password}
- *
- * @group OAuth2Client
+ * `clientSecret` member added to {@link OAuth2Params} by `@okta/node-platform` (via module augmentation). The base
+ * {@link OAuth2Params} doesn't declare it, so it's read internally through this type only
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- augmented by @okta/node-platform
-export interface ConfidentialClientParams {}
-
-/** Shape of {@link ConfidentialClientParams} once augmented by `@okta/node-platform` (read internally only) */
 type ClientSecretParams = { clientSecret?: string };
 
 /**
@@ -73,7 +57,7 @@ function formEncode (value: string): string {
  * @group OAuth2Client
  * @interface
  */
-export type ConfigurationParams = OAuth2ClientConfigurations & OAuth2ClientOptions & ConfidentialClientParams;
+export type ConfigurationParams = OAuth2ClientConfigurations & OAuth2ClientOptions;
 
 /**
  * Options to customize the behavior of a {@link OAuth2Client} instance
@@ -119,7 +103,7 @@ export class Configuration extends APIClient.Configuration implements APIClientC
   public scopes: string;
   /**
    * Enum for possible authentication stratgies for authorization server requests. Defaults to `none` (aka public client),
-   * or `client_secret_basic` when a `clientSecret` is provided (see {@link ConfidentialClientParams})
+   * or `client_secret_basic` when a `clientSecret` is provided (see {@link OAuth2Params})
    *
    * @see
    * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3 | RFC 6749: Client Authentication}
