@@ -497,12 +497,13 @@ export namespace Token {
 
   /** @internal */
   export class RevokeRequest extends OAuth2Request {
+    protected readonly requiresClientAuthentication = true;
+
     constructor (params: RevokeRequestParams) {
       const { openIdConfiguration, clientConfiguration } = params;
       super({ openIdConfiguration, clientConfiguration });
 
       this.headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
-      this.headers.set('authorization', `Basic ${ btoa(this.clientConfiguration.clientId) }`);
       this.body.set('token', params.token);
       this.body.set('token_type_hint', params.hint);
     }
@@ -530,12 +531,13 @@ export namespace Token {
 
   /** @internal */
   export class IntrospectRequest extends OAuth2Request {
+    protected readonly requiresClientAuthentication = true;
+
     constructor (params: IntrospectRequestParams) {
       const { openIdConfiguration, clientConfiguration, token } = params;
       super({ openIdConfiguration, clientConfiguration });
 
       this.headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
-      this.headers.set('authorization', `Basic ${ btoa(this.clientConfiguration.clientId) }`);
       this.body.set('token_type_hint', params.type);
 
       if (params.type === 'access_token') {

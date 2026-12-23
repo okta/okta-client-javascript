@@ -76,8 +76,7 @@ export class DefaultCredentialDataSource implements CredentialDataSource {
   protected createCredential (token: Token, metadata?: Token.Metadata) {
     const { issuer, clientId, scopes, dpopPairId, clientSettings } = token.context;
     const dpop = token.tokenType === 'DPoP' && !!dpopPairId;
-    const client = this.createOAuth2Client({ baseURL: issuer, clientId, scopes, dpop, ...(clientSettings ?? {}) });
-
+    const client = this.createOAuth2Client({ ...(clientSettings ?? {}), issuer, clientId, scopes, dpop });
     return new this.CredentialConstructor(token, client, metadata);
   }
 

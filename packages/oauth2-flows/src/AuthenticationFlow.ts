@@ -3,6 +3,7 @@
  */
 
 import { EventEmitter, Emitter, AuthSdkError } from '@okta/auth-foundation/core';
+import type { OAuth2Params } from '@okta/auth-foundation/core';
 
 
 /**
@@ -126,17 +127,12 @@ export abstract class AuthenticationFlow<E extends AuthenticationFlowEvents = Au
 export namespace AuthenticationFlow {
   /**
    * Options common to every {@link AuthenticationFlow} implementation
-   * 
+   *
+   * @remarks
+   * Alias of {@link AuthFoundation!OAuth2.OAuth2Params | OAuth2Params}, which `@okta/node-platform` augments with
+   * confidential client options (`clientSecret`, `authentication`)
+   *
    * @see {@link AuthFoundation!OAuth2.OAuth2Client.Configuration.ConfigurationParams | OAuth2Client.ConfigurationParams}
    */
-  export interface Options {
-    /** The Authorization Server's base URL */
-    issuer: string | URL;
-    /** The `client_id` registered with the {@link Options.issuer | issuer} */
-    clientId: string;
-    /** Scopes to request, either space-delimited or as an array of individual scope strings */
-    scopes: string | string[];
-    /** Whether the flow's underlying {@link AuthFoundation!OAuth2.OAuth2Client | OAuth2Client} should request DPoP-bound tokens */
-    dpop?: boolean;
-  }
+  export type Options = OAuth2Params;
 }

@@ -41,9 +41,21 @@ import { PlatformRegistryError } from '../errors/PlatformRegistryError.ts';
 import type { DPoPSigningAuthority } from '../oauth2/dpop/index.ts';
 import type { TimeCoordinator } from '../utils/TimeCoordinator.ts';
 import type { DPoPNonceCache } from '../oauth2/dpop/index.ts';
+import type { ClientSecretRegistry } from '../oauth2/ClientSecretRegistry.ts';
+
+/**
+ * Used when no {@link ClientSecretRegistry} is registered (all platforms except `@okta/node-platform`).
+ * Never resolves a secret
+ */
+const NullClientSecretRegistry: ClientSecretRegistry = Object.freeze({
+  get: () => undefined
+});
 
 /**
  * The required {@link Platform} dependencies
+ *
+ * @remarks
+ * `@okta/node-platform` extends this interface (via module augmentation) with a required `ClientSecretRegistry`
  */
 export interface PlatformDependencies {
   /** {@inheritDoc Core.TimeCoordinator} */
@@ -194,6 +206,19 @@ export class PlatformRegistry implements PlatformDependencies {
    */
   public get DPoPNonceCache (): DPoPNonceCache {
     return this.resolved.DPoPNonceCache;
+  }
+
+  /**
+   * Get the current ClientSecretRegistry instance
+   *
+   * @remarks
+   * Only `@okta/node-platform` provides a {@link ClientSecretRegistry}. When none is registered, a registry which
+   * never resolves a secret is returned, so confidential client authentication fails before any request is sent
+   */
+  public get ClientSecretRegistry (): ClientSecretRegistry {
+    // not declared by `PlatformDependencies` (only `@okta/node-platform` adds it, via module augmentation)
+    const { ClientSecretRegistry } = this.resolved as PlatformDependencies & Partial<{ ClientSecretRegistry: ClientSecretRegistry }>;
+    return ClientSecretRegistry ?? NullClientSecretRegistry;
   }
 }
 

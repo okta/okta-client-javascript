@@ -85,12 +85,16 @@ export type { ConfigurationParams };
  *
  * @group Types
  */
-export type OAuth2Params = {
+export interface OAuth2Params {
+  /** The Authorization Server's base URL */
   issuer: string | URL;
+  /** The `client_id` registered with the {@link OAuth2Params.issuer | issuer} */
   clientId: string;
+  /** Scopes to request, either space-delimited or as an array of individual scope strings */
   scopes: string | string[];
+  /** Whether the {@link OAuth2Client} should request DPoP-bound tokens */
   dpop?: boolean;
-};
+}
 
 /**
  * Possible values of `grant_type` for a `/token` request
@@ -112,11 +116,24 @@ export type TokenType = 'Bearer' | 'DPoP' | 'N_A';    // N_A is returned in inte
 
 /**
  * Possible values of {@link OAuth2.Configuration.authentication} property.
- * Determines how the {@link OAuth2Client} will sign OAuth2 requests
- * 
+ * Determines how the {@link OAuth2Client} authenticates with the authorization server.
+ * Values match the OpenID Connect `token_endpoint_auth_method` client metadata
+ *
+ * * `'none'` - public client (default)
+ * * `'client_secret_basic'` - confidential client, secret sent via HTTP Basic authentication
+ * * `'client_secret_post'` - confidential client, secret sent in the request body
+ *
+ * @remarks
+ * Confidential client methods (`client_secret_*`) resolve their secret via {@link ClientSecretRegistry}, which is only
+ * provided by `@okta/node-platform`
+ *
+ * @see
+ * * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3 | RFC 6749: Client Authentication}
+ * * {@link https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication | OIDC 1.0 - Client Authentication}
+ *
  * @group Types
  */
-export type ClientAuthentication = 'none';
+export type ClientAuthentication = 'none' | 'client_secret_basic' | 'client_secret_post';
 
 // TODO: revisit (name, location)
 export interface APIClientConfiguration {

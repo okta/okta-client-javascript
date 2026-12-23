@@ -81,12 +81,14 @@ export class Configuration extends APIClient.Configuration implements APIClientC
    */
   public scopes: string;
   /**
-   * Enum for possible authentication stratgies for authorization server requests. Defaults to `none` (aka public client)
-   * 
+   * Enum for possible authentication stratgies for authorization server requests. Defaults to `none` (aka public client),
+   * or `client_secret_basic` when using `@okta/node-platform`. Confidential client secrets are resolved via
+   * {@link ClientSecretRegistry} when requests are sent
+   *
    * @see
    * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3 | RFC 6749: Client Authentication}
    */
-  public authentication: ClientAuthentication = 'none';
+  public readonly authentication: ClientAuthentication;
   /**
    * When `true`, issuer and other .well-known endpoints can be HTTP. Defaults to `false`
    */
@@ -134,7 +136,6 @@ export class Configuration extends APIClient.Configuration implements APIClientC
       discoveryURL,
       clientId,
       scopes,
-      authentication,
       dpop,
       allowHTTP,
       syncClockWithAuthorizationServer
@@ -151,9 +152,21 @@ export class Configuration extends APIClient.Configuration implements APIClientC
     this.scopes = Array.isArray(scopes) ? scopes.join(' ') : scopes;
 
     // default values are set in `static DefaultOptions`
-    this.authentication = authentication;
+    this.authentication = Configuration.resolveAuthentication(params);
     this.allowHTTP = allowHTTP;
     this.syncClockWithAuthorizationServer = syncClockWithAuthorizationServer;
+  }
+
+  /**
+   * @internal
+   * Determines the client authentication method, defaulting to `DefaultOptions.authentication`
+   * (`'none'`, or `'client_secret_basic'` when using `@okta/node-platform`)
+   *
+   * NOTE: reads `params.authentication` directly (rather than the `DefaultOptions` spread), so an explicit
+   * `undefined` doesn't prevent the default from being applied
+   */
+  private static resolveAuthentication (params: ConfigurationParams): ClientAuthentication {
+    return params.authentication ?? Configuration.DefaultOptions.authentication;
   }
 
   /**

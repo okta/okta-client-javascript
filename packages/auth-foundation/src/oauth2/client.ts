@@ -222,7 +222,7 @@ export class OAuth2Client<E extends OAuth2Client.Events = OAuth2Client.Events> e
     requestContext: OAuth2Client.TokenRequestContext = {}
   ): Promise<Token | OAuth2ErrorResponse> {
     const { dpopPairId } = requestContext;
-    const request = tokenRequest.prepare({ dpopPairId });
+    const request = await tokenRequest.prepare({ dpopPairId });
 
     const { acrValues, maxAge } = tokenRequest;
 
@@ -414,7 +414,10 @@ export class OAuth2Client<E extends OAuth2Client.Events = OAuth2Client.Events> e
       if (token.refreshToken) {
         this.#pendingRefresh.delete(token.refreshToken);
       }
-    });
+    })
+    // `.finally()` returns a new promise, which also rejects when `tokenRequest` rejects. Callers handle `tokenRequest`
+    // (returned below), so this derived promise must not surface as an unhandled rejection (fatal in Node.js)
+    .catch(() => {});
 
     this.#pendingRefresh.set(token.refreshToken, tokenRequest);
     return tokenRequest;
@@ -537,18 +540,18 @@ export class OAuth2Client<E extends OAuth2Client.Events = OAuth2Client.Events> e
     }
 
     const openIdConfiguration = await this.openIdConfiguration();
-    const request = new Token.RevokeRequest({
+    const request = await new Token.RevokeRequest({
       openIdConfiguration,
       token: tokenString,
       hint,
-      clientConfiguration: this.configuration,
-      clientAuthentication: this.configuration.authentication
+      clientConfiguration: this.configuration
     }).prepare();
 
     const response = await this.send(request);
 
     if (!response.ok) {
-      const json = await this.send(request);
+      // error responses are JSON (RFC 7009 §2.2.1); tolerate a non-JSON body rather than throwing a parse error
+      const json = await response.json().catch(() => null);
       if (isOAuth2ErrorResponse(json)) {
         return json;
       }
@@ -581,12 +584,11 @@ export class OAuth2Client<E extends OAuth2Client.Events = OAuth2Client.Events> e
    */
   public async introspect (token: Token, kind: Token.Kind): Promise<Token.IntrospectResponse | OAuth2ErrorResponse> {
     const openIdConfiguration = await this.openIdConfiguration();
-    const request = new Token.IntrospectRequest({
+    const request = await new Token.IntrospectRequest({
       openIdConfiguration,
       token,
       type: kind,
-      clientConfiguration: this.configuration,
-      clientAuthentication: this.configuration.authentication
+      clientConfiguration: this.configuration
     }).prepare();
 
     const response = await this.send(request);
@@ -610,7 +612,7 @@ export class OAuth2Client<E extends OAuth2Client.Events = OAuth2Client.Events> e
    */
   public async userInfo (token: Token): Promise<UserInfo | OAuth2ErrorResponse> {
     const openIdConfiguration = await this.openIdConfiguration();
-    const request = new UserInfo.Request({
+    const request = await new UserInfo.Request({
       openIdConfiguration,
       clientConfiguration: this.configuration,
       token
