@@ -32,19 +32,6 @@ export type OAuth2ClientOptions = {
 };
 
 /**
- * `clientSecret` member added to {@link OAuth2Params} by `@okta/node-platform` (via module augmentation). The base
- * {@link OAuth2Params} doesn't declare it, so it's read internally through this type only
- */
-type ClientSecretParams = { clientSecret?: string };
-
-/**
- * Client secrets remembered by `clientId`, so a client re-created from a stored {@link Token.Context} (which never
- * contains the secret) can resolve it. Keyed by `clientId` alone since a client secret belongs to the client (app),
- * not the authorization server. Last write wins (e.g. secret rotation)
- */
-const clientSecrets: Map<string, string> = new Map();
-
-/**
  * Options to provide to {@link Configuration} at instantiation
  * @group OAuth2Client
  * @interface
@@ -95,14 +82,13 @@ export class Configuration extends APIClient.Configuration implements APIClientC
   public scopes: string;
   /**
    * Enum for possible authentication stratgies for authorization server requests. Defaults to `none` (aka public client),
-   * or `client_secret_basic` when a `clientSecret` is provided (see {@link OAuth2Params})
+   * or `client_secret_basic` when using `@okta/node-platform`. Confidential client secrets are resolved via
+   * {@link ClientSecretRegistry} when requests are sent
    *
    * @see
    * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3 | RFC 6749: Client Authentication}
    */
   public readonly authentication: ClientAuthentication;
-  /** ES private, so it's never serialized (`toJSON`, `getOptions`, `Token.Context`) or shown by `util.inspect` */
-  #clientSecret?: string;
   /**
    * When `true`, issuer and other .well-known endpoints can be HTTP. Defaults to `false`
    */
@@ -159,9 +145,6 @@ export class Configuration extends APIClient.Configuration implements APIClientC
       throw new TypeError('Invalid baseURL');
     }
 
-    const authentication = Configuration.resolveAuthentication(params);
-    const clientSecret = Configuration.resolveClientSecret(authentication, params);
-
     super({ dpop });
     this.issuer = new URL(url);
     this.discoveryURL = discoveryURL ? new URL(discoveryURL) : buildURL(this.baseURL, '/.well-known/openid-configuration');
@@ -169,83 +152,21 @@ export class Configuration extends APIClient.Configuration implements APIClientC
     this.scopes = Array.isArray(scopes) ? scopes.join(' ') : scopes;
 
     // default values are set in `static DefaultOptions`
-    this.authentication = authentication;
+    this.authentication = Configuration.resolveAuthentication(params);
     this.allowHTTP = allowHTTP;
     this.syncClockWithAuthorizationServer = syncClockWithAuthorizationServer;
-
-    if (clientSecret) {
-      this.#clientSecret = clientSecret;
-      clientSecrets.set(clientId, clientSecret);
-    }
   }
 
   /**
    * @internal
-   * Determines the client authentication method. When not provided, defaults to `client_secret_basic` if a
-   * `clientSecret` is provided (unless `DefaultOptions.authentication` is a confidential method), otherwise
-   * `DefaultOptions.authentication`
+   * Determines the client authentication method, defaulting to `DefaultOptions.authentication`
+   * (`'none'`, or `'client_secret_basic'` when using `@okta/node-platform`)
    *
    * NOTE: reads `params.authentication` directly (rather than the `DefaultOptions` spread), so an explicit
    * `undefined` doesn't prevent the default from being applied
    */
   private static resolveAuthentication (params: ConfigurationParams): ClientAuthentication {
-    const { clientSecret } = params as ConfigurationParams & ClientSecretParams;
-    const defaultMethod = Configuration.DefaultOptions.authentication;
-    return params.authentication ?? (
-      clientSecret && defaultMethod === 'none' ? 'client_secret_basic' : defaultMethod
-    );
-  }
-
-  /**
-   * @internal
-   * Validates and returns the `clientSecret` required by the client authentication method. When no secret is
-   * provided, a secret previously provided for the same client id is used (for example, when a client is
-   * re-created from a stored {@link Token.Context})
-   *
-   * NOTE: error messages must NEVER include the secret value
-   */
-  private static resolveClientSecret (
-    authentication: ClientAuthentication,
-    params: ConfigurationParams
-  ): string | undefined {
-    const { clientId, clientSecret } = params as ConfigurationParams & ClientSecretParams;
-
-    if (clientSecret !== undefined && typeof clientSecret !== 'string') {
-      throw new TypeError('Invalid clientSecret');
-    }
-
-    if (authentication === 'none') {
-      if (clientSecret) {
-        throw new TypeError(
-          'A clientSecret was provided, but authentication is "none". ' +
-          'Provide a confidential client authentication method (e.g. "client_secret_basic")'
-        );
-      }
-      return undefined;
-    }
-
-    const resolved = clientSecret || clientSecrets.get(clientId);
-    if (!resolved) {
-      throw new TypeError(
-        `Client authentication method "${authentication}" requires a clientSecret. ` +
-        `No clientSecret was provided or previously provided for client "${clientId}"`
-      );
-    }
-
-    return resolved;
-  }
-
-  /**
-   * @internal
-   * The resolved `clientSecret` of a confidential client, read by {@link OAuth2Request.authorize} to authenticate
-   * requests. `undefined` for public clients
-   *
-   * @remarks
-   * Defined on the prototype (backed by an ES private field), so it's not an own property and therefore not
-   * included in `JSON.stringify`, object spreads, `structuredClone` or `util.inspect` output
-   */
-  get clientSecret (): string | undefined {
-    return this.#clientSecret;
+    return params.authentication ?? Configuration.DefaultOptions.authentication;
   }
 
   /**

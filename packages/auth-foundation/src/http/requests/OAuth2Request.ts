@@ -5,6 +5,8 @@
 
 import type { OpenIdConfiguration } from '../../types/index.ts';
 import type { OAuth2Client } from '../../oauth2/client.ts';
+import { ClientAuthenticationError } from '../../errors/ClientAuthenticationError.ts';
+import { Platform } from '../../platform/Platform.ts';
 import { APIRequest } from './APIRequest.ts';
 
 /**
@@ -50,7 +52,7 @@ export abstract class OAuth2Request {
    * NOTE: error messages must NEVER include the secret value
    */
   public async sign (): Promise<void> {
-    const { clientId, clientSecret, authentication } = this.clientConfiguration;
+    const { clientId, issuer, authentication } = this.clientConfiguration;
 
     if (authentication === 'none') {
       if (this.requiresClientAuthentication) {
@@ -60,8 +62,14 @@ export abstract class OAuth2Request {
       return;
     }
 
+    // resolved via `Platform.ClientSecretRegistry` (only provided by `@okta/node-platform`)
+    const clientSecret = await Platform.ClientSecretRegistry.get({ clientId, issuer, authentication });
+
     if (!clientSecret) {
-      throw new TypeError(`Client authentication method "${authentication}" requires a clientSecret`);
+      throw new ClientAuthenticationError(
+        `No client secret is available for client "${clientId}" (client authentication method "${authentication}").`,
+        { code: 'MISSING_CLIENT_SECRET' }
+      );
     }
 
     switch (authentication) {

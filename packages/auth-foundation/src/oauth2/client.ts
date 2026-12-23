@@ -414,7 +414,10 @@ export class OAuth2Client<E extends OAuth2Client.Events = OAuth2Client.Events> e
       if (token.refreshToken) {
         this.#pendingRefresh.delete(token.refreshToken);
       }
-    });
+    })
+    // `.finally()` returns a new promise, which also rejects when `tokenRequest` rejects. Callers handle `tokenRequest`
+    // (returned below), so this derived promise must not surface as an unhandled rejection (fatal in Node.js)
+    .catch(() => {});
 
     this.#pendingRefresh.set(token.refreshToken, tokenRequest);
     return tokenRequest;

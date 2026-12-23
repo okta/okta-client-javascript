@@ -14,3 +14,4 @@ export * from './CredentialError.ts';
 export * from './TokenOrchestratorError.ts';
 export * from './NetworkError.ts';
 export * from './PlatformRegistryError.ts';
+export * from './ClientAuthenticationError.ts';

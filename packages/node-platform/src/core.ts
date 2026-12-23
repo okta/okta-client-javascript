@@ -10,7 +10,8 @@
 
 // MARK - Update UA
 
-import type { ClientAuthentication } from '@okta/auth-foundation/core';
+import type { ClientAuthentication, ClientSecretRegistry } from '@okta/auth-foundation/core';
+import { OAuth2Client } from '@okta/auth-foundation/core';
 import { addEnv } from '@okta/auth-foundation/internal';
 
 // defined in rollup.config.mjs and jest.config.js
@@ -20,29 +21,35 @@ declare const __PKG_VERSION__: string;
 addEnv(`${__PKG_NAME__}/${__PKG_VERSION__}`);
 
 // MARK - Enable confidential clients
-// Node.js (server-side) environments can safely hold client credentials, so `clientSecret` is added to
-// `OAuth2Params` (and therefore the `OAuth2Client` configuration and `@okta/oauth2-flows` options) for any program
-// which imports `@okta/node-platform`. Browser and mobile platforms don't augment `OAuth2Params`, so `clientSecret`
-// is a type error there. NOTE: type-level only, there is no runtime enforcement
+// Node.js (server-side) environments can safely hold client credentials, so clients default to confidential client
+// authentication (`client_secret_basic`). Secrets are resolved at request time via `Platform.ClientSecretRegistry`,
+// which only `@okta/node-platform` provides. Other platforms (browser, mobile) never resolve a secret, so confidential
+// client authentication fails there before any request is sent. Public clients use `authentication: 'none'`
+
+OAuth2Client.Configuration.DefaultOptions.authentication = 'client_secret_basic';
 
 declare module '@okta/auth-foundation/core' {
   interface OAuth2Params {
     /**
-     * The `client_secret` issued by the authorization server. Providing a secret makes the client confidential
-     * (defaults `authentication` to `'client_secret_basic'`)
-     *
-     * @see
-     * {@link https://datatracker.ietf.org/doc/html/rfc6749#section-2.3.1 | RFC 6749: Client Password}
-     */
-    clientSecret?: string;
-    /**
-     * Client authentication method. Defaults to `'none'` (public client), or `'client_secret_basic'` when a
-     * `clientSecret` is provided
+     * Client authentication method. Defaults to `'client_secret_basic'` in Node.js (confidential client), whose secret
+     * is resolved via {@link AuthFoundation!ClientSecretRegistry | ClientSecretRegistry}. Use `'none'` for public clients
      */
     authentication?: ClientAuthentication;
+  }
+
+  interface PlatformDependencies {
+    /**
+     * Resolves confidential client secrets when requests requiring client authentication are sent.
+     * Required by `@okta/node-platform`
+     */
+    ClientSecretRegistry: ClientSecretRegistry;
   }
 }
 
 // MARK - Re-export auth-foundation
 
 export * from '@okta/auth-foundation/core';
+
+// MARK - Node.js platform
+
+export * from './platform/ClientSecretRegistry.ts';

@@ -21,6 +21,7 @@ export * from './jwt/index.ts';
 export * from './oauth2/pkce.ts';
 export * from './oauth2/dpop/index.ts';
 export * from './oauth2/client.ts';
+export * from './oauth2/ClientSecretRegistry.ts';
 
 // Credential & Token
 export * from './Token.ts';

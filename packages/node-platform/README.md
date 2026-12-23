@@ -40,21 +40,19 @@ All core exports are available via `@okta/node-platform/core` to avoid the side 
 
 ## Confidential Clients
 
-Unlike browser and mobile platforms, Node.js (server-side) environments can safely hold client credentials. Importing `@okta/node-platform` (or `@okta/node-platform/core`) adds `clientSecret` (and `authentication`) to the TypeScript types of `OAuth2Client` configurations and `@okta/oauth2-flows` options. Confidential client authentication ([RFC 6749 §2.3](https://datatracker.ietf.org/doc/html/rfc6749#section-2.3)) is applied to all requests made to the authorization server's `token`, `revocation` and `introspection` endpoints.
+Unlike browser and mobile platforms, Node.js (server-side) environments can safely hold client credentials, so `@okta/node-platform` defaults every `OAuth2Client` to a **confidential client** (`authentication: 'client_secret_basic'`). Confidential client authentication ([RFC 6749 §2.3](https://datatracker.ietf.org/doc/html/rfc6749#section-2.3)) is applied to all requests made to the authorization server's `token`, `revocation` and `introspection` endpoints.
 
-> [!NOTE]
-> `@okta/spa-platform` and `@okta/react-native-platform` do **not** support confidential clients: `clientSecret` is a type error on those platforms. This is enforced by TypeScript types only (there is no runtime check), so never ship a client secret to browsers or mobile devices
-
-A `clientSecret` is optional. Without one, the client is a public client (`authentication: 'none'`)
+Client secrets are **not** passed to `OAuth2Client`. They are resolved through `Platform.ClientSecretRegistry` each time a request requiring client authentication is sent. Register secrets on the default (in-memory) registry, `ClientSecrets`, at application startup:
 
 ```ts
-import { OAuth2Client } from '@okta/node-platform';
+import { OAuth2Client, ClientSecrets } from '@okta/node-platform';
 
-// defaults to `client_secret_basic`
+ClientSecrets.set('{clientId}', process.env.CLIENT_SECRET);
+
+// confidential client, credentials sent via the `Authorization` header (`client_secret_basic`)
 const client = new OAuth2Client({
   issuer: 'https://{yourOktaDomain}/oauth2/default',
   clientId: '{clientId}',
-  clientSecret: process.env.CLIENT_SECRET,
   scopes: 'openid profile email offline_access'
 });
 
@@ -62,22 +60,55 @@ const client = new OAuth2Client({
 const postClient = new OAuth2Client({
   issuer: 'https://{yourOktaDomain}/oauth2/default',
   clientId: '{clientId}',
-  clientSecret: process.env.CLIENT_SECRET,
   authentication: 'client_secret_post',
+  scopes: 'openid profile email offline_access'
+});
+
+// public clients must opt out
+const publicClient = new OAuth2Client({
+  issuer: 'https://{yourOktaDomain}/oauth2/default',
+  clientId: '{publicClientId}',
+  authentication: 'none',
   scopes: 'openid profile email offline_access'
 });
 ```
 
 | `authentication` | Description |
 | ------ | ------ |
-| `'none'` | Public client (default when no `clientSecret` is provided) |
-| `'client_secret_basic'` | Credentials are sent via the `Authorization` header (default when a `clientSecret` is provided) |
+| `'client_secret_basic'` | Credentials are sent via the `Authorization` header (**default** in Node.js) |
 | `'client_secret_post'` | Credentials are sent in the request body |
+| `'none'` | Public client, no client secret is used |
 
-`clientSecret` and `authentication` can also be passed directly to `@okta/oauth2-flows` flows (e.g. `new AuthorizationCodeFlow({ ..., clientSecret })`)
+`authentication` can also be passed directly to `@okta/oauth2-flows` flows (e.g. `new AuthorizationCodeFlow({ ..., authentication: 'none' })`)
+
+> [!NOTE]
+> `@okta/spa-platform` and `@okta/react-native-platform` do **not** support confidential clients. They provide no `ClientSecretRegistry`, so a confidential `authentication` method fails before any request is sent. Never ship a client secret to browsers or mobile devices
+
+### Client Secret Registry
+
+`ClientSecrets` is an `InMemoryClientSecretRegistry`, keyed by client id:
+
+- `ClientSecrets.set(clientId, secret)` registers a secret. Calling it again **rotates** the secret: every client using that client id uses the new secret on its next request
+- `ClientSecrets.delete(clientId)` and `ClientSecrets.clear()` remove secrets
+- `ClientSecrets.defaultSecret` (opt-in) is used for any client id without a registered secret
+
+To resolve secrets from elsewhere (for example a secret manager), provide your own registry. `get` may be asynchronous and receives the client id, issuer and authentication method:
+
+```ts
+import { Platform } from '@okta/node-platform';
+
+Platform.configure({
+  ClientSecretRegistry: {
+    get: async ({ clientId, issuer }) => mySecretManager.read(`okta/${clientId}`)
+  }
+});
+```
+
+When using `@okta/node-platform/core` with `Platform.registerDefaultsLoader`, the loader must provide a `ClientSecretRegistry`
 
 ### Secret Handling
 
-- The `clientSecret` is never serialized: it is excluded from `OAuth2Client.Configuration.toJSON()`, `getOptions()` and `Token.Context`. Only the `authentication` method is stored alongside tokens
-- When a client is re-created from a stored token (for example `Credential.store(token)` or loading a stored `Credential`), the secret is resolved from an **in-memory** registry keyed by client id, populated when a client is constructed with a `clientSecret`. The registry only lives for the lifetime of the process: after a restart, construct the confidential client (with its `clientSecret`) before loading stored credentials
+- Client secrets are never stored alongside tokens. `Token.toJSON()`, `Token.Context` and `Token.Metadata` only contain the `authentication` method
+- Secrets are resolved when a request is sent, so reading stored tokens (`Credential.getDefault()`, `Credential.find()`, `Credential.store(token)`) never requires one. A refresh, revocation or introspection request fails with a `ClientAuthenticationError` (before anything is sent) when no secret can be resolved
+- Token storage is trusted: a stored token's context determines the authorization server (and its discovery document) a re-created client sends its client credentials to. Use integrity-protected storage
 - Request hooks (`APIClient` interceptors, the `will_send` / `did_send` events, and DPoP `will_sign_proof`) have access to outgoing requests, including client credentials. Avoid logging full requests

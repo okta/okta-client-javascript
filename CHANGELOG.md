@@ -8,15 +8,17 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - `PlatformRegistryError` is now exported from `@okta/auth-foundation/core`.
-- Confidential client authentication (`client_secret_basic`, `client_secret_post`) via `clientSecret`. `clientSecret` is only available in the types of `@okta/node-platform`.
+- Confidential client authentication (`client_secret_basic`, `client_secret_post`). Client secrets are resolved at request time via `Platform.ClientSecretRegistry` (`ClientSecretRegistry` interface), which only `@okta/node-platform` provides, and are never stored alongside tokens.
+- `ClientAuthenticationError`, thrown (before sending) when client authentication cannot be applied to a request.
 
 ### Fixed
 - `OAuth2Client.revoke` now returns OAuth2 error responses instead of re-sending the request.
+- A failed `OAuth2Client.refresh` no longer causes an unhandled promise rejection (fatal in Node.js).
 
 ### `@okta/node-platform`
 
 ### Added
-- Confidential client support (`clientSecret`).
+- Confidential client support. Clients default to `authentication: 'client_secret_basic'`; register secrets via `ClientSecrets` (an `InMemoryClientSecretRegistry`) or provide a custom `ClientSecretRegistry`. Public clients use `authentication: 'none'`.
 
 ### `@okta/spa-platform`
 

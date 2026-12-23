@@ -11,7 +11,6 @@ import {
   type JsonPrimitive,
   type JsonRecord,
   isOAuth2ErrorResponse,
-  ClientAuthentication,
 } from './types/index.ts';
 import type { OAuth2Client } from './oauth2/client.ts';
 import type { OAuth2ClientOptions } from './oauth2/configuration.ts';
@@ -427,8 +426,6 @@ export namespace Token {
 
   /** @internal */
   export class TokenRequest extends OAuth2Request {
-    /** Authenticates the client (confidential clients only) when prepared */
-    protected readonly requiresClientAuthentication = true;
     grantType: GrantType;
     acrValues?: AcrValues;
     maxAge?: TimeInterval;
